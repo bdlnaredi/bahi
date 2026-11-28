@@ -19,9 +19,21 @@ import store
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 DB = os.path.join(DATA_DIR, "entries.db")
 KINDS = {"receipt": "Receipt", "payment": "Payment", "order": "Sales Order", "journal": "Journal", "contra": "Contra",
-         "sales": "Sales", "purchase": "Purchase", "stockitem": "Stock Item"}
+         "sales": "Sales", "purchase": "Purchase", "stockitem": "Stock Item", "credit": "Credit Note", "debit": "Debit Note",
+         "dnote": "Delivery Note", "rnote": "Receipt Note", "porder": "Purchase Order", "sjournal": "Stock Journal",
+         "party": "Party"}
 PERM = {"receipt": "e_receipt", "payment": "e_payment", "order": "e_order", "journal": "e_journal", "contra": "e_contra",
-        "sales": "e_sales", "purchase": "e_purchase", "stockitem": "e_item"}
+        "sales": "e_sales", "purchase": "e_purchase", "stockitem": "e_item", "credit": "e_sales", "debit": "e_purchase",
+        "dnote": "e_sales", "rnote": "e_purchase", "porder": "e_purchase", "sjournal": "e_stock", "party": "e_party"}
+MASTERS = ("stockitem", "party")       # these make a new master in Tally, not a voucher
+# Tally's names for the states (and the first two digits of a GSTIN in each)
+STATES = {"01": "Jammu & Kashmir", "02": "Himachal Pradesh", "03": "Punjab", "04": "Chandigarh", "05": "Uttarakhand",
+          "06": "Haryana", "07": "Delhi", "08": "Rajasthan", "09": "Uttar Pradesh", "10": "Bihar", "11": "Sikkim",
+          "12": "Arunachal Pradesh", "13": "Nagaland", "14": "Manipur", "15": "Mizoram", "16": "Tripura", "17": "Meghalaya",
+          "18": "Assam", "19": "West Bengal", "20": "Jharkhand", "21": "Odisha", "22": "Chhattisgarh", "23": "Madhya Pradesh",
+          "24": "Gujarat", "26": "Dadra & Nagar Haveli and Daman & Diu", "27": "Maharashtra", "29": "Karnataka", "30": "Goa",
+          "31": "Lakshadweep", "32": "Kerala", "33": "Tamil Nadu", "34": "Puducherry", "35": "Andaman & Nicobar Islands",
+          "36": "Telangana", "37": "Andhra Pradesh", "38": "Ladakh"}
 SLABS = [0, 0.1, 0.25, 1.5, 3, 5, 12, 18, 28, 40]
 RESEND_AFTER = 15 * 60       # an entry handed to the agent but never reported back is offered again
 
@@ -42,8 +54,26 @@ def _row(r):
 
 # ---------------------------------------------------------------- form data
 def form(cid, kind):
-    if kind in ("sales", "purchase"):
+    if kind in invoice.INV:
         return invoice.form(cid, kind)
+    if kind == "party":
+        with store.conn() as c:
+            groups = [r["name"] for r in c.execute(
+                """SELECT name FROM grp WHERE company_id=? AND (chain LIKE '%|Sundry Debtors|%' OR chain LIKE '%|Sundry Creditors|%')
+                   ORDER BY name""", (cid,))]
+            names = [r["name"] for r in c.execute("SELECT name FROM ledger WHERE company_id=?", (cid,))]
+        return {"kind": kind, "groups": ["Sundry Debtors", "Sundry Creditors"] + [g for g in groups if g not in ("Sundry Debtors", "Sundry Creditors")],
+                "states": sorted(set(STATES.values())), "codes": STATES, "ledgers": names, "vtypes": ["Party"],
+                "today": date.today().isoformat()}
+    if kind == "sjournal":
+        f = invoice.form(cid, "sales")
+        with store.conn() as c:
+            vtypes = [r["name"] for r in c.execute("SELECT name FROM vtype WHERE company_id=? AND base='Stock Journal' ORDER BY name<>'Stock Journal', name",
+                                                   (cid,))] or ["Stock Journal"]
+            rates = {r["name"]: r["closing_rate"] for r in c.execute("SELECT name, closing_rate FROM stock WHERE company_id=?", (cid,))}
+        items = [{"name": i["name"], "unit": i["unit"], "rate": round(rates.get(i["name"]) or i["rate"] or 0, 2), "in_hand": i["in_hand"],
+                  "godown": i["godown"]} for i in f["items"]]
+        return {"kind": kind, "vtypes": vtypes, "items": items, "godowns": f["godowns"], "today": f["today"]}
     if kind == "stockitem":
         with store.conn() as c:
             rows = c.execute("SELECT name, parent, unit FROM stock WHERE company_id=?", (cid,)).fetchall()
@@ -58,9 +88,10 @@ def form(cid, kind):
         cash_bank = [r["name"] for r in c.execute(
             """SELECT name FROM ledger WHERE company_id=? AND (chain LIKE '%|Cash-in-Hand|%' OR chain LIKE '%|Bank Accounts|%'
                OR chain LIKE '%|Bank OD A/c|%') ORDER BY chain LIKE '%|Cash-in-Hand|%' DESC, name""", (cid,))]
-        if kind == "order":
+        if kind in ("order", "porder"):
+            grp_ = "%|Sundry Debtors|%" if kind == "order" else "%|Sundry Creditors|%"
             parties = [r["name"] for r in c.execute(
-                "SELECT name FROM ledger WHERE company_id=? AND chain LIKE '%|Sundry Debtors|%' ORDER BY name", (cid,))]
+                "SELECT name FROM ledger WHERE company_id=? AND chain LIKE ? ORDER BY name", (cid, grp_))]
         else:
             first = "Sundry Debtors" if kind == "receipt" else "Sundry Creditors"
             parties = [r["name"] for r in c.execute(
@@ -69,17 +100,18 @@ def form(cid, kind):
         out = {"kind": kind, "vtypes": vtypes, "accounts": cash_bank, "parties": parties, "today": date.today().isoformat()}
         if kind == "journal":
             out["ledgers"] = [r["name"] for r in c.execute("SELECT name FROM ledger WHERE company_id=? ORDER BY name", (cid,))]
-        if kind == "order":
-            # each item's last selling rate, else its stock rate
+        if kind in ("order", "porder"):
+            # each item's last selling (or buying) rate, else its stock rate
             last = {r["item"]: r["rate"] for r in c.execute(
                 """SELECT vi.item, vi.rate FROM vitem vi JOIN voucher v ON v.id=vi.voucher_id
-                   WHERE v.company_id=? AND v.base='Sales' ORDER BY v.date""", (cid,))}
+                   WHERE v.company_id=? AND v.base=? ORDER BY v.date""", (cid, "Sales" if kind == "order" else "Purchase"))}
             out["items"] = [{"name": r["name"], "unit": r["unit"], "rate": round(last.get(r["name"]) or r["closing_rate"] or 0, 2),
                              "in_hand": r["closing_qty"]}
                             for r in c.execute("SELECT name, unit, closing_rate, closing_qty FROM stock WHERE company_id=? ORDER BY name", (cid,))]
             out["sales_ledgers"] = [r["name"] for r in c.execute(
                 """SELECT l.name, (SELECT COUNT(*) FROM vline vl WHERE vl.ledger=l.name) n FROM ledger l
-                   WHERE l.company_id=? AND l.chain LIKE '%|Sales Accounts|%' ORDER BY n DESC, l.name""", (cid,))]
+                   WHERE l.company_id=? AND l.chain LIKE ? ORDER BY n DESC, l.name""",
+                (cid, "%|Sales Accounts|%" if kind == "order" else "%|Purchase Accounts|%"))]
         return out
 
 
@@ -132,11 +164,55 @@ def clean_item(cid, d):
             "vtype": "Stock Item", "party": name, "amount": 0, "date": date.today().isoformat(), "narration": ""}
 
 
+def clean_party(cid, d):
+    """A new customer or supplier ledger for Tally: under Sundry Debtors or Sundry Creditors (or a group inside them)."""
+    f = form(cid, "party")
+    name = re.sub(r"\s+", " ", str(d.get("name") or "")).strip()
+    if not name or len(name) > 100:
+        raise ValueError("Enter the party's name (up to 100 letters).")
+    if name.lower() in {x.lower() for x in f["ledgers"]}:
+        raise ValueError(f"{name} is already a ledger in Tally.")
+    co = next((x["name"] for x in store.companies() if x["id"] == cid), "")
+    with conn() as c:
+        for r in c.execute("SELECT data FROM entry WHERE company=? AND kind='party' AND status IN ('approval','queued','sending')", (co,)):
+            if json.loads(r["data"]).get("name", "").lower() == name.lower():
+                raise ValueError(f"{name} is already waiting to go into Tally.")
+    group = str(d.get("group") or "")
+    if group not in f["groups"]:
+        raise ValueError("Pick Sundry Debtors (customer) or Sundry Creditors (supplier).")
+    gstin = re.sub(r"\s", "", str(d.get("gstin") or "")).upper()
+    if gstin and not re.fullmatch(r"\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]", gstin):
+        raise ValueError("That GSTIN doesn't look right: it is 15 letters and digits, like 08ABCDE1234F1Z5.")
+    state = str(d.get("state") or "").strip()
+    if gstin and gstin[:2] in STATES:
+        state = STATES[gstin[:2]]             # the GSTIN says which state
+    if state and state not in f["states"]:
+        raise ValueError("Pick the state from the list.")
+    mobile = re.sub(r"[\s-]", "", str(d.get("mobile") or ""))
+    if mobile and not re.fullmatch(r"(\+?91)?\d{10}", mobile):
+        raise ValueError("Enter a 10-digit mobile number.")
+    email = str(d.get("email") or "").strip()[:100]
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise ValueError("That email address doesn't look right.")
+    pincode = str(d.get("pincode") or "").strip()
+    if pincode and not re.fullmatch(r"\d{6}", pincode):
+        raise ValueError("The PIN code is 6 digits.")
+    address = [ln.strip()[:100] for ln in str(d.get("address") or "").splitlines() if ln.strip()][:4]
+    days = str(d.get("credit_days") or "").strip()
+    if days and not (days.isdigit() and int(days) <= 999):
+        raise ValueError("Credit days is a number of days.")
+    return {"name": name, "group": group, "gstin": gstin, "state": state, "mobile": mobile, "email": email,
+            "pincode": pincode, "address": address, "credit_days": int(days) if days else None,
+            "vtype": "Party", "party": name, "amount": 0, "date": date.today().isoformat(), "narration": ""}
+
+
 def clean(cid, kind, d):
     if kind not in KINDS:
         raise ValueError("Unknown entry type.")
     if kind == "stockitem":
         return clean_item(cid, d)
+    if kind == "party":
+        return clean_party(cid, d)
     f = form(cid, kind)
     day = str(d.get("date") or "")
     try:
@@ -147,8 +223,8 @@ def clean(cid, kind, d):
     if vtype not in f["vtypes"]:
         raise ValueError("Pick a voucher type.")
     narration = str(d.get("narration") or "").strip()[:500]
-    if kind in ("sales", "purchase"):
-        out = invoice.clean(cid, kind, d, f, _num)
+    if kind in invoice.INV:
+        out = invoice.clean(cid, kind, d, f, _num, lambda p: party_bills(cid, p)["bills"])
         out.update({"date": day, "vtype": vtype, "narration": narration})
         return out
     if kind == "journal":
@@ -171,6 +247,34 @@ def clean(cid, kind, d):
             raise ValueError(f"Dr ({dr:.2f}) and Cr ({cr:.2f}) must be equal.")
         return {"date": day, "vtype": vtype, "party": next(x["ledger"] for x in lines if x["side"] == "dr"),
                 "narration": narration, "lines": lines, "amount": dr}
+    if kind == "sjournal":
+        known = {i["name"]: i for i in f["items"]}
+        sides = {}
+        for side in ("out", "in"):
+            rows = []
+            for it in d.get(side) or []:
+                name = str(it.get("item") or "").strip()
+                if not name:
+                    continue
+                if name not in known:
+                    raise ValueError(f"{name} isn't a stock item in Tally.")
+                q = _num(it.get("qty"), f"quantity of {name}")
+                try:
+                    r = round(float(it.get("rate") or 0), 2)
+                except ValueError:
+                    raise ValueError(f"Enter the rate of {name}.")
+                if r < 0:
+                    raise ValueError(f"The rate of {name} can't be below zero.")
+                gd = str(it.get("godown") or known[name]["godown"])
+                if gd not in f["godowns"]:
+                    raise ValueError(f"Pick a godown for {name}.")
+                rows.append({"item": name, "unit": known[name]["unit"], "qty": q, "rate": r, "amount": round(q * r, 2), "godown": gd})
+            sides[side] = rows
+        if not sides["out"] and not sides["in"]:
+            raise ValueError("Add at least one item going out or coming in.")
+        first = (sides["out"] or sides["in"])[0]["item"]
+        return {"date": day, "vtype": vtype, "party": first, "narration": narration, "out": sides["out"], "in": sides["in"],
+                "amount": round(sum(x["amount"] for x in sides["in"] or sides["out"]), 2)}
     if kind == "contra":
         src, dst = str(d.get("account") or ""), str(d.get("to") or "")
         if src not in f["accounts"] or dst not in f["accounts"]:
@@ -183,7 +287,7 @@ def clean(cid, kind, d):
     if party not in f["parties"]:
         raise ValueError("Pick a party from the list.")
     out = {"date": day, "vtype": vtype, "party": party, "narration": narration}
-    if kind == "order":
+    if kind in ("order", "porder"):
         items = []
         known = {i["name"]: i for i in f["items"]}
         for it in d.get("items") or []:
@@ -198,7 +302,7 @@ def clean(cid, kind, d):
             raise ValueError("Add at least one item.")
         sl = d.get("sales_ledger") or (f["sales_ledgers"][0] if f["sales_ledgers"] else "")
         if sl not in f["sales_ledgers"]:
-            raise ValueError("Pick a sales ledger.")
+            raise ValueError("Pick a sales ledger." if kind == "order" else "Pick a purchase ledger.")
         due = str(d.get("due") or "")
         if due:
             date.fromisoformat(due)
@@ -286,7 +390,7 @@ def with_vouchers(cid, items):
     with store.conn() as c:
         for e in items:
             e["voucher_id"] = None
-            if e["status"] != "done" or e["kind"] == "stockitem":
+            if e["status"] != "done" or e["kind"] in MASTERS:
                 continue
             d = e["data"]
             r = c.execute("SELECT id FROM voucher WHERE company_id=? AND narration LIKE ? ORDER BY id DESC LIMIT 1",
@@ -359,20 +463,52 @@ def item_xml(e):
             f'<BASEUNITS>{escape(d["unit"])}</BASEUNITS>{gst}</STOCKITEM></TALLYMESSAGE></REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>')
 
 
+def party_xml(e):
+    """A new party ledger, created in Tally (never an existing one changed: Tally refuses a name it already has)."""
+    d = e["data"]
+    co = escape(e["company"])
+    x = (f'<NAME.LIST><NAME>{escape(d["name"])}</NAME></NAME.LIST><PARENT>{escape(d["group"])}</PARENT>'
+         f'<ISBILLWISEON>Yes</ISBILLWISEON><MAILINGNAME>{escape(d["name"])}</MAILINGNAME>')
+    if d.get("address"):
+        x += '<ADDRESS.LIST TYPE="String">' + "".join(f"<ADDRESS>{escape(a)}</ADDRESS>" for a in d["address"]) + "</ADDRESS.LIST>"
+    if d.get("state"):
+        x += f'<LEDSTATENAME>{escape(d["state"])}</LEDSTATENAME>'
+    x += "<COUNTRYNAME>India</COUNTRYNAME>"
+    if d.get("pincode"):
+        x += f'<PINCODE>{escape(d["pincode"])}</PINCODE>'
+    if d.get("mobile"):
+        x += f'<LEDGERMOBILE>{escape(d["mobile"])}</LEDGERMOBILE>'
+    if d.get("email"):
+        x += f'<EMAIL>{escape(d["email"])}</EMAIL>'
+    if d.get("gstin"):
+        x += f'<GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE><PARTYGSTIN>{escape(d["gstin"])}</PARTYGSTIN>'
+    if d.get("credit_days"):
+        x += f'<BILLCREDITPERIOD>{d["credit_days"]} Days</BILLCREDITPERIOD>'
+    return (f'<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA>'
+            f'<REQUESTDESC><REPORTNAME>All Masters</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>{co}</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC>'
+            f'<REQUESTDATA><TALLYMESSAGE xmlns:UDF="TallyUDF"><LEDGER NAME="{escape(d["name"])}" ACTION="Create">{x}</LEDGER>'
+            f'</TALLYMESSAGE></REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>')
+
+
 def build_xml(e):
     if e["kind"] == "stockitem":
         return item_xml(e)
+    if e["kind"] == "party":
+        return party_xml(e)
     d = e["data"]
     co = escape(e["company"])
     vt = escape(d["vtype"])
     who = "owner" if e["by"] == "Owner" else e["by"]
     nar = escape((d.get("narration") + " " if d.get("narration") else "") + f"(entered on phone by {who}, Bahi #{e['id']})")
-    inv = e["kind"] in ("order", "sales", "purchase")
-    head = (f'<VOUCHER VCHTYPE="{vt}" ACTION="Create" OBJVIEW="{"Invoice Voucher View" if inv else "Accounting Voucher View"}">'
+    inv = e["kind"] in ("order", "porder") or e["kind"] in invoice.INV
+    sj = e["kind"] == "sjournal"
+    view = "Consumption Voucher View" if sj else "Invoice Voucher View" if inv else "Accounting Voucher View"
+    head = (f'<VOUCHER VCHTYPE="{vt}" ACTION="Create" OBJVIEW="{view}">'
             f'<DATE>{_d(d["date"])}</DATE><EFFECTIVEDATE>{_d(d["date"])}</EFFECTIVEDATE><VOUCHERTYPENAME>{vt}</VOUCHERTYPENAME>'
-            f'<PARTYLEDGERNAME>{escape(d["party"])}</PARTYLEDGERNAME><PARTYNAME>{escape(d["party"])}</PARTYNAME><NARRATION>{nar}</NARRATION>')
+            + ("" if sj else f'<PARTYLEDGERNAME>{escape(d["party"])}</PARTYLEDGERNAME><PARTYNAME>{escape(d["party"])}</PARTYNAME>')
+            + f'<NARRATION>{nar}</NARRATION>')
     body = ""
-    if e["kind"] in ("sales", "purchase"):
+    if e["kind"] in invoice.INV:
         h_, body = invoice.body_xml(e)
         head += h_
     def line(ledger, debit, amount, party=False):
@@ -381,8 +517,19 @@ def build_xml(e):
                 f'<ISDEEMEDPOSITIVE>{"Yes" if debit else "No"}</ISDEEMEDPOSITIVE>'
                 + ('<ISPARTYLEDGER>Yes</ISPARTYLEDGER>' if party else '')
                 + f'<AMOUNT>{_amt(-amount if debit else amount)}</AMOUNT></ALLLEDGERENTRIES.LIST>')
-    if e["kind"] in ("sales", "purchase"):
+    if e["kind"] in invoice.INV:
         pass                                   # built above
+    elif sj:
+        # items going out (source) are credited at their value, items coming in (destination) debited
+        head += "<PERSISTEDVIEW>Consumption Voucher View</PERSISTEDVIEW>"
+        for tag, rows, debit in (("INVENTORYENTRIESOUT.LIST", d["out"], False), ("INVENTORYENTRIESIN.LIST", d["in"], True)):
+            for it in rows:
+                q = f' {it["qty"]:g} {escape(it["unit"])}'
+                a = _amt(-it["amount"] if debit else it["amount"])
+                body += (f'<{tag}><STOCKITEMNAME>{escape(it["item"])}</STOCKITEMNAME><ISDEEMEDPOSITIVE>{"Yes" if debit else "No"}</ISDEEMEDPOSITIVE>'
+                         f'<RATE>{it["rate"]:.2f}/{escape(it["unit"])}</RATE><AMOUNT>{a}</AMOUNT><ACTUALQTY>{q}</ACTUALQTY><BILLEDQTY>{q}</BILLEDQTY>'
+                         f'<BATCHALLOCATIONS.LIST><GODOWNNAME>{escape(it["godown"])}</GODOWNNAME><BATCHNAME>Primary Batch</BATCHNAME>'
+                         f'<AMOUNT>{a}</AMOUNT><ACTUALQTY>{q}</ACTUALQTY><BILLEDQTY>{q}</BILLEDQTY></BATCHALLOCATIONS.LIST></{tag}>')
     elif e["kind"] == "journal":
         for x in d["lines"]:
             body += line(x["ledger"], x["side"] == "dr", x["amount"])
@@ -413,18 +560,21 @@ def build_xml(e):
         head += f"<REFERENCE>{order_no}</REFERENCE><PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW><ISINVOICE>Yes</ISINVOICE>"
         due = d.get("due") or d["date"]
         due_t = date.fromisoformat(due).strftime("%-d-%b-%Y")
-        body += (f'<LEDGERENTRIES.LIST><LEDGERNAME>{escape(d["party"])}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>'
-                 f'<ISPARTYLEDGER>Yes</ISPARTYLEDGER><AMOUNT>{_amt(-d["amount"])}</AMOUNT></LEDGERENTRIES.LIST>')
+        so = e["kind"] == "order"             # a sales order debits the customer; a purchase order credits the supplier
+        yes, no = ("Yes", "No") if so else ("No", "Yes")
+        body += (f'<LEDGERENTRIES.LIST><LEDGERNAME>{escape(d["party"])}</LEDGERNAME><ISDEEMEDPOSITIVE>{yes}</ISDEEMEDPOSITIVE>'
+                 f'<ISPARTYLEDGER>Yes</ISPARTYLEDGER><AMOUNT>{_amt(-d["amount"] if so else d["amount"])}</AMOUNT></LEDGERENTRIES.LIST>')
         for it in d["items"]:
+            ia = _amt(it["amount"] if so else -it["amount"])
             q = f' {it["qty"]:g} {escape(it["unit"])}'
-            body += (f'<ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>{escape(it["item"])}</STOCKITEMNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>'
-                     f'<RATE>{it["rate"]:.2f}/{escape(it["unit"])}</RATE><AMOUNT>{_amt(it["amount"])}</AMOUNT>'
+            body += (f'<ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>{escape(it["item"])}</STOCKITEMNAME><ISDEEMEDPOSITIVE>{no}</ISDEEMEDPOSITIVE>'
+                     f'<RATE>{it["rate"]:.2f}/{escape(it["unit"])}</RATE><AMOUNT>{ia}</AMOUNT>'
                      f'<ACTUALQTY>{q}</ACTUALQTY><BILLEDQTY>{q}</BILLEDQTY>'
                      f'<BATCHALLOCATIONS.LIST><GODOWNNAME>Main Location</GODOWNNAME><ORDERNO>{order_no}</ORDERNO>'
-                     f'<ORDERDUEDATE P="{due_t}">{due_t}</ORDERDUEDATE><AMOUNT>{_amt(it["amount"])}</AMOUNT>'
+                     f'<ORDERDUEDATE P="{due_t}">{due_t}</ORDERDUEDATE><AMOUNT>{ia}</AMOUNT>'
                      f'<ACTUALQTY>{q}</ACTUALQTY><BILLEDQTY>{q}</BILLEDQTY></BATCHALLOCATIONS.LIST>'
-                     f'<ACCOUNTINGALLOCATIONS.LIST><LEDGERNAME>{escape(d["sales_ledger"])}</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>'
-                     f'<AMOUNT>{_amt(it["amount"])}</AMOUNT></ACCOUNTINGALLOCATIONS.LIST></ALLINVENTORYENTRIES.LIST>')
+                     f'<ACCOUNTINGALLOCATIONS.LIST><LEDGERNAME>{escape(d["sales_ledger"])}</LEDGERNAME><ISDEEMEDPOSITIVE>{no}</ISDEEMEDPOSITIVE>'
+                     f'<AMOUNT>{ia}</AMOUNT></ACCOUNTINGALLOCATIONS.LIST></ALLINVENTORYENTRIES.LIST>')
     return ("<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC>"
             f"<REPORTNAME>Vouchers</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>{co}</SVCURRENTCOMPANY></STATICVARIABLES>"
             '</REQUESTDESC><REQUESTDATA><TALLYMESSAGE xmlns:UDF="TallyUDF">'
@@ -436,7 +586,7 @@ _UNSAFE = re.compile(r'<(GUID|REMOTEID|MASTERID|ALTERID|VOUCHERKEY|VCHKEY|ISDELE
 
 
 def safe_for_tally(xml):
-    """Only new vouchers or new stock items, never a change to or deletion of anything already in Tally
+    """Only new vouchers, new stock items or new party ledgers, never a change to or deletion of anything already in Tally
     (the Tally PC checks again)."""
     actions = re.findall(r'ACTION\s*=\s*"([^"]*)"', xml, re.I)
     objs = re.findall(r'<TALLYMESSAGE[^>]*>\s*<([A-Za-z.]+)', xml)
@@ -445,7 +595,10 @@ def safe_for_tally(xml):
     if "<REPORTNAME>Vouchers</REPORTNAME>" in xml:
         return all(o.upper() == "VOUCHER" for o in objs)
     if "<REPORTNAME>All Masters</REPORTNAME>" in xml:
-        return all(o.upper() == "STOCKITEM" for o in objs)
+        # new stock items, or new customer/supplier ledgers (a name Tally already has is refused by Tally itself)
+        if re.search(r"<OPENINGBALANCE|<OPENINGVALUE", xml, re.I):
+            return False
+        return all(o.upper() in ("STOCKITEM", "LEDGER") for o in objs)
     return False
 
 
@@ -482,4 +635,6 @@ def label(e):
     d = e["data"]
     if e["kind"] == "stockitem":
         return f"New stock item {d['name']}"
+    if e["kind"] == "party":
+        return f"New party {d['name']}"
     return f"{d['vtype']} {d['party']} {d['amount']:.2f}"

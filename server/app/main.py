@@ -38,6 +38,7 @@ import tallybk  # noqa: E402
 import activity
 import cheques
 import stockcount
+import lkreports
 import gstr1
 import gstr3b
 import insights  # noqa: E402
@@ -55,7 +56,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.40.0"
+APP_VERSION = "3.41.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -292,6 +293,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         need = {"dashboard": "accounts", "daily": "sales", "group": "accounts", "stock": "stock", "stock_item": "stock", "godowns": "stock",
                 "outstanding": "dues", "collections": "dues", "followup": "dues", "vouchers": "vouchers", "daybook": "vouchers", "vmonths": "vouchers", "vparties": "vouchers",
+                "tb": "accounts", "expenses": "accounts", "topitems": "accounts", "overview": "accounts", "lkdash": "accounts",
                 "pl": "accounts", "bs": "accounts", "cashbank": "accounts", "a_parties": "accounts",
                 "a_items": "accounts", "a_years": "accounts", "a_slow": "accounts", "brs": "accounts", "voucher_ids": "vouchers",
                 "duedates": "dues", "reminders": "dues", "compare": "accounts",
@@ -1473,6 +1475,16 @@ document.getElementById("a").addEventListener("change", function () {{
                                  ids, q.get("flt", ""))
         elif what == "vmonths":
             out = store.voucher_months(cid, q.get("type", ""), f, t)
+        elif what == "tb":
+            out = lkreports.trial_balance(cid)
+        elif what == "expenses":
+            out = lkreports.expenses(cid, f, t)
+        elif what == "topitems":
+            out = lkreports.top_items(cid, q.get("kind", "sales"), q.get("by", "value"), f, t)
+        elif what == "overview":
+            out = lkreports.sales_overview(cid, q.get("by", "month"), f, t, q.get("kind", "sales"))
+        elif what == "lkdash":
+            out = lkreports.dashboard(cid, f, t)
         elif what == "vparties":
             out = store.voucher_parties(cid, q.get("type", ""), f, t, q.get("q", ""))
         elif what == "daybook":

@@ -151,22 +151,24 @@ Opening and closing stock, quantity and value, are **Tally's own figures** for w
 
 ## Reports
 
-<img src="images/reports.png" width="260" align="right" alt="Reports menu">
+Reports are grouped down the left: **Favourites**, **Accounting Reports**, **My Entries**, **Financial Reports**, **Top Reports**, **Sales Overview**, **Stock Reports**, **GST Reports** and **More** (sync check, what's new, settings). Tap **☆** next to a report to keep it under Favourites (kept on each phone).
 
 | Report | What it shows |
 |---|---|
-| **Vouchers** | Search and open any voucher |
 | **Day Book** | All vouchers by date, filter by type |
-| **Sales analysis** | Best customers and suppliers against last year, item-wise sales with margin, a month-by-month comparison with last year, and stock that hasn't sold |
-| **Balance Sheet** | Liabilities and assets as on the last sync. Tap a line to open its groups and ledgers. |
-| **Cash and bank book** | Money in and out each day, with opening and closing balances |
-| **Follow-up list** | Who should pay you, with your notes and promised dates |
-| **Profit & Loss** | Sales, purchases, stock, expenses, gross and net profit. Tap a line to see its ledgers. |
-| **Group summary** | Balances by Tally group. Tap to drill down. |
-| **Outstanding** | Same as Dues |
-| **Stock summary** | Same as Stock |
+| **Ledger Report** | Every ledger, with its statement |
+| **Expenses** | Direct and indirect expenses by month and by ledger |
+| **Inactive Customers / Items** | Regular buyers who stopped buying; stock that hasn't sold |
+| **Balance Sheet / Profit & Loss** | As in Tally. Tap a line to open its groups and ledgers. |
+| **Trial Balance** | Closing balance of each group, Dr and Cr, as on the last sync. Tap a group to see what's in it. |
+| **Top Customers / Suppliers** | Best customers and suppliers against last year |
+| **Items sold / purchased** | Items by value or by quantity in the period |
+| **Sales Overview** | Sales (or purchases) by month, bill, ledger, stock item, voucher type, ledger group or stock group |
+| **Stock Reports** | In stock, not in stock, negative, low stock, stock groups, godowns, reorder list, stock count, price list |
 
-The **Sync** box shows the synced date range, the number of ledgers and vouchers, when data last changed, and the **app version**. This screen also has buttons to switch between light and dark mode and to log out.
+**Analysis** (the button at the top of Reports) puts the whole business on one screen for the period you pick: sales (total, average bill, repeat customers, each month), receivables and payables with their age, profit, expenses, the Balance Sheet, parties (top 5, inactive), stock (in stock, not in stock, negative, best sellers) and the vouchers made in the app. Tap a chip at the top to jump to a part.
+
+**Sync now** is at the top. Below the reports are the synced date range, the number of ledgers and vouchers, when data last changed, the **app version**, and buttons to switch between light and dark mode and to log out.
 
 <br clear="right">
 
@@ -284,7 +286,7 @@ After that you can change the time, the minimum amount, send a summary now, or t
 <td><img src="images/entries.png" width="230" alt="Entries from phone"></td>
 </tr></table>
 
-Tap **+ Sales invoice**, **+ Purchase**, **+ Receipt**, **+ Payment**, **+ Journal**, **+ Contra** or **+ Sales order** at the top of **Home**.
+Tap **Create Entries** (the green button on the main screens) and pick from the list: Quotation, Sales, Receipt, Payment, Sales Order, Delivery Note, Purchase, Journal, Contra, Purchase Order, Credit Note, Debit Note, Receipt Note, Physical Stock, Stock Journal, Party or Stock Item.
 
 Every entry starts with **Voucher type**: a list of your own Tally voucher types of that kind (for example *Receipt* and *Bank Receipt*), so the entry goes into Tally under the type you pick.
 
@@ -295,6 +297,12 @@ Every entry starts with **Voucher type**: a list of your own Tally voucher types
 - **Journal:** add lines, each a ledger with Dr or Cr and an amount. The totals show below; Dr and Cr must be equal before it saves.
 - **Contra:** money moved between your own cash and bank accounts: pick *From*, *To* and the amount.
 - **Sales order:** pick the customer, add items with quantity and rate (the rate starts at the item's last selling rate), and an optional delivery date. GST is added later, when you turn the order into an invoice in Tally.
+- **Purchase order:** the same for a supplier, at the item's last buying rate.
+- **Credit note** (goods returned by a customer) and **Debit note** (goods returned to a supplier): like an invoice, with items, GST and charges. Optionally pick the pending bill it's against; the note then settles that much of the bill.
+- **Delivery note** (goods sent before the bill) and **Receipt note** (goods received before the supplier's bill): like an invoice; stock moves now, and the invoice is made against the note in Tally.
+- **Stock journal:** items going out and items coming in, each with quantity, rate and godown. Use it to move stock between godowns, or to turn some items into others.
+- **Physical stock** opens **Stock count**, which compares your count with Tally's stock. The count stays in Bahi and isn't sent to Tally.
+- **Party:** a new customer (Sundry Debtors) or supplier (Sundry Creditors) ledger, with GSTIN (the state fills in from it), state, mobile, email, address, PIN and credit days. Bahi only ever creates the party; a ledger Tally already has is never changed, and opening balances are entered in Tally.
 
 The entry does **not** go into Tally straight away. Your server keeps it, and the Tally PC adds it to Tally the next time it syncs: within 10 minutes while the PC is on and Tally is open, or at once with `Sync-Now.bat`. Each one gets *(entered on phone by …)* added to its narration, so you can spot them in Tally.
 

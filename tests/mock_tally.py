@@ -21,7 +21,7 @@ GROUPS = [  # name, parent
 VTYPES = [("Sales", ""), ("Purchase", ""), ("Receipt", ""), ("Payment", ""), ("Journal", ""), ("Contra", ""),
           ("Credit Note", ""), ("Debit Note", ""), ("GST Sales", "Sales"),
           ("Stock Journal", ""), ("Sales Order", ""), ("Memorandum", ""), ("Delivery Note", ""),
-          ("Bank Receipt", "Receipt"), ("Adjustment Journal", "Journal")]
+          ("Bank Receipt", "Receipt"), ("Adjustment Journal", "Journal"), ("Purchase Order", ""), ("Receipt Note", "")]
 
 DEBTORS = [("Sharma & Sons", "Sundry Debtors", 45000), ("Gupta Hardware", "Sundry Debtors", 0),
            ("Patel Enterprises", "Mumbai Debtors", 120000), ("Shree Ganesh Traders", "Sundry Debtors", 0),
@@ -478,7 +478,18 @@ IMPORTED = []
 
 
 def import_item(req):
-    """Tally's Import Data for a new stock item: a name it already has is refused, never changed."""
+    """Tally's Import Data for a new stock item or ledger: a name it already has is refused, never changed."""
+    m = re.search(r'<LEDGER NAME="([^"]*)" ACTION="Create">', req)
+    if m:
+        name = m.group(1).replace("&amp;", "&")
+        if any(n.lower() == name.lower() for n in LEDGERS):
+            return f"<RESPONSE><LINEERROR>Ledger '{escape(name)}' already exists!</LINEERROR><CREATED>0</CREATED><ERRORS>1</ERRORS></RESPONSE>"
+        par = re.search(r"<PARENT>(.*?)</PARENT>", req).group(1).replace("&amp;", "&")
+        if par not in {g for g, _ in GROUPS}:
+            return f"<RESPONSE><LINEERROR>Group '{escape(par)}' does not exist!</LINEERROR><CREATED>0</CREATED><ERRORS>1</ERRORS></RESPONSE>"
+        LEDGERS[name] = (par, 0)
+        print("mock: ledger created:", name, par, re.findall(r"<(LEDSTATENAME|PARTYGSTIN|LEDGERMOBILE|BILLCREDITPERIOD)>(.*?)<", req), flush=True)
+        return "<RESPONSE><CREATED>1</CREATED><ALTERED>0</ALTERED><DELETED>0</DELETED><ERRORS>0</ERRORS></RESPONSE>"
     m = re.search(r'<STOCKITEM NAME="([^"]*)" ACTION="Create">', req)
     if not m:
         return "<RESPONSE><LINEERROR>Unknown request</LINEERROR><CREATED>0</CREATED><ERRORS>1</ERRORS></RESPONSE>"
@@ -512,8 +523,9 @@ def import_voucher(req):
     same = [x for x in VOUCHERS if x["type"] == vt]
     nv = {"date": d, "type": vt, "no": str(len(same) + 1), "party": party, "narration": v.findtext("NARRATION") or "",
           "guid": f"guid-imp-{len(IMPORTED) + 1}", "alterid": max(x["alterid"] for x in VOUCHERS) + 1}
-    if base in ("Sales", "Purchase"):
-        sales = base == "Sales"
+    INVB = {"Sales": 1, "Purchase": -1, "Credit Note": -1, "Debit Note": 1, "Delivery Note": 1, "Receipt Note": -1}
+    if base in INVB:
+        sales = INVB[base] > 0          # stock going out
         if v.findtext("ISINVOICE") != "Yes":
             return err("Not an invoice")
         items, item_ledger, taxable = [], None, 0.0
@@ -548,7 +560,29 @@ def import_voucher(req):
         nv.update(kind="sales" if sales else "purchase", items=items, ledgers=lines, sales_ledger=item_ledger, taxable=round(taxable, 2))
         if v.findtext("VOUCHERNUMBER"):
             nv["no"] = v.findtext("VOUCHERNUMBER")
-    elif base == "Sales Order":
+    elif base == "Stock Journal":
+        rows = {}
+        for tag, deemed in (("INVENTORYENTRIESOUT.LIST", "No"), ("INVENTORYENTRIESIN.LIST", "Yes")):
+            rows[tag] = []
+            for ie in v.findall(tag):
+                name = ie.findtext("STOCKITEMNAME")
+                st = next((x for x in STOCK if x[0] == name), None)
+                if not st:
+                    return err(f"Stock Item '{name}' does not exist!")
+                if ie.findtext("ISDEEMEDPOSITIVE") != deemed:
+                    return err("Item entered on the wrong side")
+                gd = ie.findtext("BATCHALLOCATIONS.LIST/GODOWNNAME")
+                if not gd:
+                    return err("Godown not specified")
+                q = float(ie.findtext("ACTUALQTY").split()[0])
+                a = abs(float(ie.findtext("AMOUNT")))
+                rows[tag].append((name, q, st[2], round(a / q, 2), a, gd))
+        if not rows["INVENTORYENTRIESOUT.LIST"] and not rows["INVENTORYENTRIESIN.LIST"]:
+            return err("No entries in voucher!")
+        o, i_ = rows["INVENTORYENTRIESOUT.LIST"], rows["INVENTORYENTRIESIN.LIST"]
+        nv.update(kind="sj", party="", ledgers=[], nonposting=False, out=[r[:5] for r in o], **{"in": [r[:5] for r in i_]},
+                  godown_out=o[0][5] if o else "Main Location", godown_in=i_[0][5] if i_ else "Main Location")
+    elif base in ("Sales Order", "Purchase Order"):
         items = []
         for ie in v.findall("ALLINVENTORYENTRIES.LIST"):
             name = ie.findtext("STOCKITEMNAME")

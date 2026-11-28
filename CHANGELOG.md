@@ -2,6 +2,20 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.41.0 (28 November 2026)
+
+- **Create Transaction:** the Create Entries button opens one list in Livekeeping's order, with new kinds of entry:
+  - **Credit Note** and **Debit Note** (goods returned by a customer, or to a supplier), optionally against one of the party's pending bills.
+  - **Delivery Note** and **Receipt Note** (goods sent or received before the bill).
+  - **Purchase Order**, at each item's last buying rate.
+  - **Stock Journal**: items going out and coming in, each with its godown (also for moving stock between godowns).
+  - **Party**: a new customer or supplier with GSTIN (the state fills in from it), mobile, address and credit days.
+  - **Physical Stock** opens Stock count; **Quotation** opens a new quotation.
+- **Safety:** besides new vouchers and stock items, the Tally PC now also lets Bahi create new customer and supplier ledgers. It still never changes or deletes anything, and refuses a new ledger with an opening balance. Two new staff permissions: *Enter stock journals* and *Add customers and suppliers*.
+- **Reports** are grouped down the left (Favourites, Accounting, My Entries, Financial, Top Reports, Sales Overview, Stock, GST, More). Tap ☆ to keep a report under Favourites.
+- **New reports:** Trial Balance, Expenses (by month and ledger), items sold or purchased by value or quantity, Sales Overview (by month, bill, ledger, stock item, voucher type, ledger group or stock group), and In stock, Not in stock, Negative and Low stock lists.
+- **Analysis:** the whole business on one screen: sales, receivables and payables by age, profit, expenses, Balance Sheet, top customers, stock and the vouchers made in the app.
+
 ## 3.40.0 (28 November 2026)
 
 - **A new, cleaner look** in the style of Livekeeping: white pages, green highlights, the Poppins font, and a **Create Entries** button on the main screens. The bottom bar is now **Home, Vouchers, Collect, Ledgers, Items, Reports**.

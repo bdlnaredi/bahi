@@ -6,7 +6,7 @@ You can:
 - see ledgers, vouchers, bill-wise dues, stock, GST and reports;
 - share Tally-style PDFs on WhatsApp;
 - send customers their own ledger link and a UPI payment request;
-- enter receipts, payments, orders, sales, purchases and new stock items from the phone.
+- enter receipts, payments, orders, sales, purchases, notes, stock journals, new parties and new stock items from the phone.
 
 Bahi never deletes or changes anything in Tally.
 
@@ -68,8 +68,9 @@ To reach Bahi away from home, use Cloudflare Tunnel or Tailscale. The **[install
   - ledger lookups: send the bot a party's name, spelt any way.
 
 ### Entries from the phone
-- **Receipts, payments, journals, contras, sales orders, sales invoices and purchases,** all behind one **New entry** button. They go into Tally at the next sync.
+- **Sales, purchases, receipts, payments, journals, contras, sales and purchase orders, credit and debit notes, delivery and receipt notes, and stock journals,** all from one **Create Entries** list. They go into Tally at the next sync.
 - **New stock items:** name, group, unit, HSN, GST rate and barcode.
+- **New parties:** customers and suppliers with GSTIN, state, mobile, address and credit days.
 - **Barcodes:** scan to give items their barcodes, then scan items straight into a bill. Each scan beeps.
 - **Staff logins:** each person sees only what you allow, and their entries wait for your approval.
 
@@ -82,7 +83,7 @@ To reach Bahi away from home, use Cloudflare Tunnel or Tailscale. The **[install
 
 ## Safe for your Tally data
 
-- **Syncing only reads.** The only things Bahi ever puts into Tally are entries you made in the app. They go in as **new vouchers** or **new stock items**, never as changes.
+- **Syncing only reads.** The only things Bahi ever puts into Tally are entries you made in the app. They go in as **new vouchers**, **new stock items** or **new parties**, never as changes.
 - **Checked twice:** the server and the Tally PC both check every request before it reaches Tally, and anything else is blocked.
 - **Exact figures:** balances, GST and stock are shown exactly as Tally has them. Bahi doesn't recalculate them.
 - **Private:** your data stays on your own server, behind a password. You can put Cloudflare Access in front of it.

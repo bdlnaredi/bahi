@@ -13,7 +13,9 @@ _lock = threading.Lock()
 _n = [0]
 
 KINDS = {"receipt": "receipt", "payment": "payment", "sales": "sales invoice", "order": "sales order",
-         "purchase": "purchase", "expense": "expense", "contra": "contra", "journal": "journal", "stockitem": "new stock item"}
+         "purchase": "purchase", "expense": "expense", "contra": "contra", "journal": "journal", "stockitem": "new stock item",
+         "credit": "credit note", "debit": "debit note", "dnote": "delivery note", "rnote": "receipt note",
+         "porder": "purchase order", "sjournal": "stock journal", "party": "new party"}
 
 
 def _money(v):

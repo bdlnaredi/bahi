@@ -10,7 +10,15 @@ const S = {
 };
 const can = (p) => S.me.owner || S.me.perms.includes(p);
 const canLedgers = () => can("ledgers") || can("parties");
-const ENTRY = { sales: ["Sales invoice", "e_sales"], purchase: ["Purchase", "e_purchase"], receipt: ["Receipt", "e_receipt"], payment: ["Payment", "e_payment"], journal: ["Journal", "e_journal"], contra: ["Contra", "e_contra"], order: ["Sales order", "e_order"], stockitem: ["Stock item", "e_item"] };
+const ENTRY = { sales: ["Sales invoice", "e_sales"], purchase: ["Purchase", "e_purchase"], receipt: ["Receipt", "e_receipt"], payment: ["Payment", "e_payment"], journal: ["Journal", "e_journal"], contra: ["Contra", "e_contra"], order: ["Sales order", "e_order"], stockitem: ["Stock item", "e_item"],
+  dnote: ["Delivery note", "e_sales"], porder: ["Purchase order", "e_purchase"], credit: ["Credit note", "e_sales"], debit: ["Debit note", "e_purchase"], rnote: ["Receipt note", "e_purchase"], sjournal: ["Stock journal", "e_stock"], party: ["Party", "e_party"] };
+const INVK = ["sales", "purchase", "credit", "debit", "dnote", "rnote"], SALESIDE = ["sales", "credit", "dnote"];
+/* the Create list, in Livekeeping's order: [key, label, link, allowed?] */
+const CREATE = () => [["quote", "Quotation", "#/quote/new", can("e_sales") || can("e_order")], ["sales", "Sales"], ["receipt", "Receipt"], ["payment", "Payment"],
+  ["order", "Sales Order"], ["dnote", "Delivery Note"], ["purchase", "Purchase"], ["journal", "Journal"], ["contra", "Contra"], ["porder", "Purchase Order"],
+  ["credit", "Credit Note"], ["debit", "Debit Note"], ["rnote", "Receipt Note"], ["pstock", "Physical Stock", "#/count", can("stock")], ["sjournal", "Stock Journal"],
+  ["party", "Party"], ["stockitem", "Stock Item"]]
+  .map(([k, l, href, ok]) => [k, l, href || `#/new/${k}`, ok === undefined ? !!ENTRY[k] && can(ENTRY[k][1]) : ok]).filter((x) => x[3]);
 const entryKinds = () => Object.keys(ENTRY).filter((k) => can(ENTRY[k][1]));
 function applyTabs() {
   const show = { home: true, sales: can("sales"), parties: canLedgers(), vouchers: can("vouchers"), dues: can("dues"), stock: can("stock"), reports: true };
@@ -34,9 +42,10 @@ function wireEntryBar() {
 function openEntryChooser() {
   {
     const dlg = $("#sheet");
-    dlg.innerHTML = `<h3>New entry</h3><div class="kinds">${entryKinds().map((k) => `<a href="#/new/${k}"><span class="ki"><svg viewBox="0 0 24 24"><path d="${EICON[k] || "M12 5v14 M5 12h14"}"/></svg></span>${ENTRY[k][0]}</a>`).join("")}</div>
-      <div class="actions" style="justify-content:flex-end"><button class="btn" value="close" formmethod="dialog" onclick="this.closest('dialog').close()">Close</button></div>`;
-    dlg.querySelectorAll(".kinds a").forEach((a) => a.addEventListener("click", () => dlg.close()));
+    dlg.innerHTML = `<div class="ctsheet"><div class="cthead"><h3>Create Transaction</h3><button class="ctx" type="button" aria-label="Close" onclick="this.closest('dialog').close()">✕</button></div>
+      <div class="clist">${CREATE().map(([k, l, href]) => `<a href="${href}">${l}<span class="chev"></span></a>`).join("")}</div>
+      <a class="ctall" href="#/entries">Entries made in the app ›</a></div>`;
+    dlg.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => dlg.close()));
     dlg.showModal();
   }
 }
@@ -399,7 +408,7 @@ function loading() { view.innerHTML = '<div class="skeleton"></div><div class="s
 function setTitle(back) {
   $("#back").hidden = !back;
   const tab = (location.hash.split("/")[1] || "home").split("?")[0];
-  const map = { "": "home", whatsnew: "reports", gstr: "reports", compare: "reports", reorder: "reports", profit: "reports", quotes: "reports", quote: "reports", duedates: "dues", reminders: "dues", ledger: "parties", group: "parties", item: "stock", daybook: "reports", voucher: "vouchers", pl: "reports", gst: "reports", check: "reports", settings: "reports", analysis: "reports", bs: "reports", cashbook: "reports", collect: "dues", entries: "reports", new: "home", day: "reports", sales: "reports", stock: "stock", groups: "reports", godowns: "stock", brs: "reports", count: "stock", reorder: "stock" };
+  const map = { "": "home", whatsnew: "reports", gstr: "reports", compare: "reports", reorder: "reports", profit: "reports", quotes: "reports", quote: "reports", duedates: "dues", reminders: "dues", ledger: "parties", group: "parties", item: "stock", daybook: "reports", voucher: "vouchers", pl: "reports", gst: "reports", check: "reports", settings: "reports", analysis: "reports", bs: "reports", dash: "reports", tb: "reports", expenses: "reports", top: "reports", so: "reports", cashbook: "reports", collect: "dues", entries: "reports", new: "home", day: "reports", sales: "reports", stock: "stock", groups: "reports", godowns: "stock", brs: "reports", count: "stock", reorder: "stock" };
   const on = map[tab] || tab;
   document.querySelectorAll("#tabs a[data-tab]").forEach((a) => a.classList.toggle("on", a.dataset.tab === on));
   document.querySelectorAll("#tabs a[data-route]").forEach((a) => a.classList.toggle("on", a.dataset.route === tab));
@@ -2135,6 +2144,7 @@ async function vStock(q) {
       ${shown.length > 400 ? `<div class="note">Showing 400 of ${shown.length}. Type to narrow down.</div>` : ""}</section>${tools}
     <p class="note" style="border:0">Tap the bell to be told on Telegram when an item runs low. Sold value is for the period above; quantity is at its end.</p>`;
   $("#slist").querySelectorAll("[data-sc]").forEach((b) => b.onclick = () => { S.schip = b.dataset.sc; vStock().catch(fail); });
+  const onChip = $("#slist .toolbar .chip.on:not(#sgrpx)"); if (onChip && onChip.parentNode.scrollTo) onChip.parentNode.scrollLeft = onChip.offsetLeft - 16;
   const gx = $("#sgrpx"); if (gx) gx.onclick = () => { S.sgrp = ""; vStock().catch(fail); };
   $("#slist").querySelectorAll("[data-min]").forEach((b) => b.onclick = () => minDialog(b.dataset.min, b.dataset.unit, b.dataset.cur));
 }
@@ -2369,35 +2379,205 @@ function reportItems() {
     ["#/groups", "Group summary", "Balances by Tally group", can("accounts")],
     ["#/dues/receivable", "Outstanding", "Bill-wise dues with ageing", can("dues")],
     ["#/stock", "Stock summary", "Quantity and value of every item", can("stock")],
+    ["#/dash", "Analysis", "Sales, dues, profit, expenses, parties and stock on one screen", can("accounts")],
+    ["#/tb", "Trial Balance", "Closing balance of every group, Dr and Cr, as in Tally", can("accounts")],
+    ["#/expenses", "Expenses", "Direct and indirect expenses by month and by ledger", can("accounts")],
+    ["#/so/month", "Sales overview", "Sales by month, bill, ledger, item, voucher type, ledger group or stock group", can("accounts")],
+    ["#/top/sales/value", "Top items", "Items sold or purchased, by value or by quantity", can("accounts")],
   ].filter((r) => r[3] && S.cid);
 }
 
+/* ---------------------------------------------------------------- Reports hub, as in Livekeeping
+   Categories down the left, their reports on the right; ★ a report to keep it under Favourites (per phone). */
+const RCATS = [["fav", "Favourites", "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"],
+  ["acc", "Accounting Reports", "M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5"], ["mine", "My Entries", "M9 11l2 2 4-4 M5 3h14v18H5z"],
+  ["fin", "Financial Reports", "M4 20V10 M10 20V4 M16 20v-7 M22 20H2"], ["top", "Top Reports", "M8 21h8 M12 17v4 M7 4h10v5a5 5 0 0 1-10 0z M17 6h3v2a3 3 0 0 1-3 3 M7 6H4v2a3 3 0 0 0 3 3"],
+  ["sales", "Sales Overview", "M3 17l6-6 4 4 8-8 M15 7h6v6"], ["stock", "Stock Reports", "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8"],
+  ["gst", "GST Reports", "M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"], ["more", "More", "M5 12h.01 M12 12h.01 M19 12h.01"]];
+function reportCatalog() {
+  const A = can("accounts"), D = can("dues"), V = can("vouchers"), K = can("stock");
+  return [
+    ["daybook", "acc", "Day Book", "#/daybook", V], ["ledger", "acc", "Ledger Report", "#/parties", canLedgers()], ["expenses", "acc", "Expenses", "#/expenses", A],
+    ["lost", "acc", "Inactive Customers", "#/lost", D], ["slow", "acc", "Inactive Items", "#/analysis/slow", A], ["cashbook", "acc", "Cash and Bank Book", "#/cashbook", A],
+    ["groups", "acc", "Group Summary", "#/groups", A], ["outstanding", "acc", "Outstanding", "#/dues/receivable", D], ["brs", "acc", "Bank Reconciliation", "#/brs", A],
+    ["cheques", "acc", "Cheque Register", "#/cheques", A], ["cashflow", "acc", "Cash Flow Forecast", "#/cashflow", A], ["tds", "acc", "TDS and TCS", "#/tds", A],
+    ["myv", "mine", "My Vouchers", "#/vouchers", V, "app"], ["entries", "mine", "Entries from Phone", "#/entries", entryKinds().length || S.me.owner],
+    ["quotes", "mine", "My Quotations", "#/quotes", can("e_sales") || can("e_order")], ["myewb", "mine", "My eWay Bills", "#/vouchers", V, "ewb"],
+    ["myirn", "mine", "My eInvoices", "#/einvoice", A], ["activity", "mine", "Staff Activity", "#/activity", S.me.owner],
+    ["bs", "fin", "Balance Sheet", "#/bs", A], ["pl", "fin", "Profit & Loss", "#/pl", A], ["tb", "fin", "Trial Balance", "#/tb", A],
+    ["compare", "fin", "Compare Periods", "#/compare", A], ["yearend", "fin", "Year-end Checklist", "#/yearend", A],
+    ["topcust", "top", "Top Customers", "#/analysis/parties", A, "sales"], ["topsup", "top", "Top Suppliers", "#/analysis/parties", A, "purchase"],
+    ["sv", "top", "Items Sold by Value", "#/top/sales/value", A], ["pv", "top", "Items Purchased by Value", "#/top/purchase/value", A],
+    ["sq", "top", "Items Sold by Qty", "#/top/sales/qty", A], ["pq", "top", "Items Purchased by Qty", "#/top/purchase/qty", A], ["iprofit", "top", "Item Profit", "#/profit", A],
+    ["so_month", "sales", "By Month", "#/so/month", A], ["so_bill", "sales", "By Bills", "#/so/bill", A], ["so_ledger", "sales", "By Ledger", "#/so/ledger", A],
+    ["so_item", "sales", "By Stock Item", "#/so/item", A], ["so_vtype", "sales", "By Voucher Type", "#/so/vtype", A], ["so_lgroup", "sales", "By Ledger Group", "#/so/lgroup", A],
+    ["so_sgroup", "sales", "By Stock Group", "#/so/sgroup", A], ["salesday", "sales", "Sales by Day", "#/sales", can("sales")], ["years", "sales", "This Year vs Last", "#/analysis/years", A],
+    ["instock", "stock", "In Stock", "#/stockf/in", K], ["nostock", "stock", "Not in Stock", "#/stockf/zero", K], ["negstock", "stock", "Negative Stock", "#/stockf/neg", K],
+    ["lowstock", "stock", "Low Stock", "#/stockf/low", K], ["sgroups", "stock", "Stock Groups", "#/stockf/grp", K], ["stocksum", "stock", "Stock Summary", "#/stockf/sum", K],
+    ["godowns", "stock", "Stock by Godown", "#/godowns", K], ["reorder", "stock", "Reorder List", "#/reorder", K], ["count", "stock", "Stock Count", "#/count", K], ["pricelist", "stock", "Price List", "#/pricelist", K],
+    ["gstr1", "gst", "GSTR-1", "#/gstr1", A], ["gstr3b", "gst", "GSTR-3B", "#/gstr3b", A], ["einv", "gst", "e-Invoice and e-Way Bills", "#/einvoice", A],
+    ["followup", "more", "Follow-up List", "#/collect", D], ["statements", "more", "Month-end Statements", "#/statements", D], ["duedates", "more", "Due Dates", "#/duedates", D],
+    ["check", "more", "Sync Check", "#/check", S.me.owner], ["whatsnew", "more", "What's New", "#/whatsnew", true], ["settings", "more", "Settings", "#/settings", true],
+  ].filter((r) => r[4] && (S.cid || r[1] === "more"));
+}
+function rfavs() { try { const v = JSON.parse(localStorage.getItem("rfav") || "null"); if (Array.isArray(v)) return v; } catch (e) {} return ["daybook", "ledger", "topcust", "pl", "myv"]; }
 function vReports() {
   setTitle(false);
+  const all = reportCatalog(), favs = rfavs();
+  const has = (k) => k === "fav" || all.some((r) => r[1] === k);
+  S.rcat = S.rcat && has(S.rcat) ? S.rcat : "fav";
   const c = S.companies.find((x) => x.id === S.cid);
-  const R = reportItems();
-  view.innerHTML = `${S.me.owner ? "" : `<p class="subtitle" style="margin-top:4px">Logged in as ${h(S.me.name)}</p>`}
-  ${S.sync.mode !== "paused" ? `<section class="page"><button class="row" id="syncrow"><div class="main"><div class="name">Sync now</div><div class="meta">${S.sync.mode === "manual" ? "Sync is manual. " : ""}Get the latest from Tally (the Tally PC must be on with Tally open)</div></div></button></section>` : ""}
-  ${S.cid ? "" : '<section class="page"><div class="empty">No Tally data yet. Reports appear after the first sync from the Tally PC. Settings below work already.</div></section>'}
-  ${R.length ? `<section class="page">` : "<div hidden>"}
-    ${R.map(([href, name, meta]) => `<a class="row" href="${href}"><div class="main"><div class="name">${name}${href === "#/entries" && S.me.owner && S.approvals ? ` <span class="badge">${S.approvals} to approve</span>` : ""}</div><div class="meta">${meta}</div></div><span class="chev"></span></a>`).join("")}
-  ${R.length ? "</section>" : "</div>"}
-  ${c && S.me.owner ? `<section class="page"><div class="block-title">Sync</div><div class="info">
-    <div>Data from ${fdate(c.from_date)} to ${fdate(c.to_date)}</div><div>${c.ledgers} ledgers, ${c.vouchers} vouchers</div>
-    <div>${S.sync.running ? `<b>Syncing from Tally now</b>${S.sync.running.company ? ` (${h(S.sync.running.company)})` : ""}, started ${ago(S.sync.running.since)}. ` : ""}Data as of ${asOf(c.data_at || c.last_sync)}. Last change from Tally ${ago(c.last_sync)}. Tally PC last checked in ${ago(c.last_seen)}.</div>
-    <div>App version ${h(S.me.version || APP_VERSION)}</div></div>
-    <a class="row" href="#/check"><div class="main"><div class="name">Sync check</div><div class="meta">${c.unbalanced ? `<span class="od">${c.unbalanced} vouchers didn't add up</span>` : "Every voucher added up"}. Vouchers by type.</div></div><span class="chev"></span></a></section>` : ""}
-  <section class="page">
-    <a class="row" href="#/whatsnew"><div class="main"><div class="name">What's new</div><div class="meta">Version ${h(S.me.version || "")}: what changed in each update</div></div><span class="chev"></span></a>
-  </section>
-  <section class="page">
-    <a class="row" href="#/settings"><div class="main"><div class="name">Settings</div><div class="meta">${S.me.owner ? `Staff logins, Telegram summaries, backups, change password, delete old data${S.companies.length > 1 ? ", companies" : ""}` : "Change your password"}</div></div><span class="chev"></span></a>
-    <div class="actions" style="padding-top:12px">
-    <button class="btn" id="theme">Switch light/dark</button><button class="btn" id="logout">Log out</button></div></section>`;
-  if ($("#syncrow")) $("#syncrow").onclick = () => syncNow();
-  $("#logout").onclick = logOut;
-  $("#theme").onclick = toggleTheme;
+  const draw = () => {
+    const favsNow = rfavs();
+    const list = S.rcat === "fav" ? favsNow.map((k) => all.find((r) => r[0] === k)).filter(Boolean) : all.filter((r) => r[1] === S.rcat);
+    view.innerHTML = `<div class="rhead"><h1 class="title" style="margin:0">Reports</h1>${can("accounts") ? '<a class="rtoggle" href="#/dash"><svg viewBox="0 0 24 24"><path d="M4 20V10 M10 20V4 M16 20v-7"/></svg>Analysis</a>' : ""}</div>
+      ${S.sync.mode !== "paused" && S.cid ? `<button class="syncbar" id="syncrow">⟳ Sync now<span>${S.sync.mode === "manual" ? "Sync is manual. " : ""}Get the latest from Tally</span></button>` : ""}
+      ${S.cid ? "" : '<section class="page"><div class="empty">No Tally data yet. Reports appear after the first sync from the Tally PC. Settings work already.</div></section>'}
+      <div class="rhub"><nav class="rrail">${RCATS.filter(([k]) => has(k)).map(([k, l, ic]) => `<button class="${S.rcat === k ? "on" : ""}" data-rc="${k}"><span class="ri"><svg viewBox="0 0 24 24"><path d="${ic}"/></svg></span>${l}</button>`).join("")}</nav>
+      <div class="rlist">${list.map(([k, , l, href, , extra]) => `<div class="rrow"><button class="star ${favsNow.includes(k) ? "on" : ""}" data-fav="${k}" aria-label="Favourite">${favsNow.includes(k) ? "★" : "☆"}</button>
+        <a href="${href}" ${extra ? `data-x="${extra}" data-k="${k}"` : ""}>${l}${k === "entries" && S.me.owner && S.approvals ? ` <span class="badge">${S.approvals}</span>` : ""}<span class="chev"></span></a></div>`).join("")
+        || `<div class="empty" style="padding:20px 12px">Tap ☆ next to any report to keep it here.</div>`}</div></div>
+      ${c && S.me.owner ? `<p class="note" style="border:0">Data from ${fdate(c.from_date)} to ${fdate(c.to_date)} · ${c.ledgers} ledgers, ${c.vouchers} vouchers · as of ${asOf(c.data_at || c.last_sync)} · app ${h(S.me.version || APP_VERSION)}</p>` : ""}
+      <div class="actions" style="padding:0 0 14px"><button class="btn" id="theme">Switch light/dark</button><button class="btn" id="logout">Log out</button></div>`;
+    view.querySelectorAll("[data-rc]").forEach((b) => b.onclick = () => { S.rcat = b.dataset.rc; draw(); });
+    view.querySelectorAll("[data-fav]").forEach((b) => b.onclick = () => {
+      const f = rfavs(), i = f.indexOf(b.dataset.fav);
+      if (i >= 0) f.splice(i, 1); else f.push(b.dataset.fav);
+      try { localStorage.setItem("rfav", JSON.stringify(f)); } catch (e) {}
+      draw();
+    });
+    view.querySelectorAll("a[data-x]").forEach((a) => a.addEventListener("click", () => {
+      const x = a.dataset.x;
+      if (a.dataset.k === "myv") S.vsrc = "app";
+      else if (a.dataset.k === "myewb") { S.vflt = "ewb"; S.vsrc = ""; }
+      else S.akind = x;
+    }));
+    if ($("#syncrow")) $("#syncrow").onclick = () => syncNow();
+    $("#logout").onclick = logOut;
+    $("#theme").onclick = toggleTheme;
+  };
+  draw();
 }
+
+/* ---------------------------------------------------------------- small charts drawn with plain HTML */
+function barsV(rows, fmt = short) {        // rows [{label, value}] as columns
+  const top = Math.max(1, ...rows.map((r) => Math.abs(r.value)));
+  return `<div class="vbars">${rows.map((r) => `<div class="vb" title="${h(r.label)}: ${fmt(r.value)}"><span class="v">${r.value ? fmt(r.value) : ""}</span>
+    <span class="b" style="height:${Math.max(r.value ? 3 : 0, Math.abs(r.value) / top * 100)}%"></span><span class="l">${h(r.label)}</span></div>`).join("")}</div>`;
+}
+function barsH(rows, fmt = short) {        // rows [{label, value, href}] as bars across
+  const top = Math.max(1, ...rows.map((r) => Math.abs(r.value)));
+  return `<div class="hbars">${rows.map((r) => `<${r.href ? `a href="${r.href}"` : "div"} class="hb"><span class="l">${h(r.label)}</span>
+    <span class="t"><span class="b" style="width:${Math.max(1, Math.abs(r.value) / top * 100)}%"></span><span class="v">${fmt(r.value)}</span></span></${r.href ? "a" : "div"}>`).join("")}</div>`;
+}
+const DCOL = ["#4caf1d", "#f4b740", "#3b82f6", "#ef6c3a", "#9aa3ad", "#8b5cf6"];
+function donut(parts, fmt = short) {        // parts [{label, value}]
+  const tot = parts.reduce((a, p) => a + Math.max(0, p.value), 0) || 1;
+  let at = 0;
+  const stops = parts.map((p, i) => { const a = at; at += Math.max(0, p.value) / tot * 100; return `${DCOL[i % DCOL.length]} ${a}% ${at}%`; }).join(",");
+  return `<div class="donut"><div class="ring" style="background:conic-gradient(${stops || "#e7e9ee 0 100%"})"></div>
+    <div class="legend">${parts.map((p, i) => `<div><i style="background:${DCOL[i % DCOL.length]}"></i>${h(p.label)}: <b>${fmt(p.value)}</b></div>`).join("")}</div></div>`;
+}
+const kpis = (arr) => `<div class="kpis">${arr.map(([l, v, cls]) => `<div class="kpi ${cls || ""}"><span>${l}</span><b>${v}</b></div>`).join("")}</div>`;
+const monLabel = (m) => `${MON[+m.slice(5, 7) - 1]}${m.slice(2, 4)}`;
+
+/* ---------------------------------------------------------------- Analysis: the whole business on one screen */
+const DSECT = [["sales", "Sales"], ["rec", "Receivables"], ["pl", "Profit & Loss"], ["exp", "Expenses"], ["bs", "Balance Sheet"], ["parties", "Parties"], ["stock", "Stock Items"], ["pay", "Payables"], ["mine", "My Vouchers"]];
+async function vDash() {
+  setTitle(true);
+  const d = await api(cpath("lkdash", periodParams()));
+  const due = (x, href) => kpis([["Total due", short(x.total)], ["Overdue", short(x.overdue), "od"], ["Pending bills", nf0.format(x.bills)]]) +
+    donut(x.buckets.map((b) => ({ label: b.label, value: b.amount }))) + `<a class="dlink" href="${href}">Open ›</a>`;
+  const sec = (id, title, body) => `<section class="page dsec" id="ds-${id}"><div class="block-title">${title}</div><div class="dbody">${body}</div></section>`;
+  view.innerHTML = `<div class="rhead"><h1 class="title" style="margin:0">Analysis</h1><a class="rtoggle off" href="#/reports">Reports</a></div>
+    <div class="qtiles">${qtile("#/daybook", "mine", "Day Book")}${qtile("#/parties", "brs", "Ledger Report")}${qtile("#/analysis/parties", "gst", "Top Customer")}${qtile("#/pl", "einv", "Profit & Loss")}</div>
+    ${periodBar(d.from, d.to)}
+    <div class="toolbar dchips">${DSECT.map(([k, l]) => `<button class="chip" data-go="${k}">${l}</button>`).join("")}</div>
+    ${sec("sales", "Sales Overview", kpis([["Total sales", short(d.sales.total)], ["Avg bill value", short(d.sales.avg)], ["Repeat customers", d.sales.repeat + "%"]]) +
+      barsV(d.sales.months.map((m) => ({ label: monLabel(m.month), value: m.value }))) +
+      `<div class="dlinks"><a href="#/daybook">Day Book</a><a href="#/so/bill">Bill wise</a><a href="#/so/item">Item wise</a><a href="#/so/ledger">Party wise</a></div>`)}
+    ${sec("rec", "Receivables", due(d.receivable, "#/dues/receivable"))}
+    ${sec("pl", "Profit & Loss", kpis([["Revenue", short(d.pl.revenue)], ["Gross profit", short(d.pl.gross)], ["Net profit", short(d.pl.net), d.pl.net < 0 ? "od" : "ok"]]) + `<a class="dlink" href="#/pl">Open ›</a>`)}
+    ${sec("exp", "Expenses", kpis([["Total", short(d.expenses.total)], ["Direct", short(d.expenses.direct)], ["Indirect", short(d.expenses.indirect)]]) +
+      barsV(d.expenses.months.map((m) => ({ label: monLabel(m.month), value: m.direct + m.indirect }))) + `<a class="dlink" href="#/expenses">Open ›</a>`)}
+    ${sec("bs", "Balance Sheet", `<div class="bsl">${d.bs.assets.map((x) => `<a href="#/bs"><span>${h(x.name)}</span><b>${rupees(x.amount)}</b></a>`).join("")}
+      <div class="tot"><span>Total assets</span><b>${rupees(d.bs.total)}</b></div>${d.bs.liabilities.map((x) => `<a href="#/bs"><span>${h(x.name)}</span><b>${rupees(x.amount)}</b></a>`).join("")}
+      <div class="tot"><span>Total liabilities</span><b>${rupees(d.bs.liabilities.reduce((a, x) => a + x.amount, 0))}</b></div></div>`)}
+    ${sec("parties", "Parties", kpis([["Customers", nf0.format(d.parties.total)], ["Top 5 customers", short(d.parties.top5)], ["Inactive", nf0.format(d.parties.inactive), "od"]]) +
+      barsH(d.parties.top.map((p) => ({ label: p.name, value: p.value, href: `#/ledger/${enc(p.name)}` }))) +
+      `<div class="dlinks"><a href="#/lost">Inactive customers</a><a href="#/analysis/parties">Top customers</a><a href="#/dues/receivable">Outstanding</a></div>`)}
+    ${sec("stock", "Stock Items", kpis([["In stock", d.stock.in], ["Not in stock", d.stock.none], ["Negative", d.stock.negative, "od"], ["Inactive", d.stock.inactive]]) +
+      `<div class="block-title" style="padding:6px 0 0">Highest sales</div>` + barsH(d.stock.top.map((p) => ({ label: p.name, value: p.value, href: `#/item/${enc(p.name)}` }))) +
+      `<div class="dlinks"><a href="#/top/sales/value">Sold by value</a><a href="#/top/purchase/value">Purchased by value</a><a href="#/top/sales/qty">Sold by qty</a><a href="#/top/purchase/qty">Purchased by qty</a></div>`)}
+    ${sec("pay", "Payables", due(d.payable, "#/dues/payable"))}
+    ${sec("mine", "My Created Vouchers", d.mine.length ? barsH(d.mine.map((m) => ({ label: m.base, value: m.n })), (n) => nf0.format(n)) + `<a class="dlink" href="#/vouchers" onclick="S.vsrc='app'">Open ›</a>` : '<div class="empty">No vouchers made in the app in this period.</div>')}`;
+  wirePeriod(d.from, d.to);
+  view.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { const el = $(`#ds-${b.dataset.go}`); window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: "smooth" }); });
+}
+
+/* ---------------------------------------------------------------- Trial Balance */
+async function vTB() {
+  setTitle(true);
+  const d = await api(cpath("tb"));
+  const cell = (n) => n ? nf2.format(n) : "";
+  view.innerHTML = `<h1 class="title">Trial Balance</h1><p class="subtitle">Closing balances as on ${fdate(d.as_at)}, as in Tally. Tap a group to see what's in it.</p>
+    <section class="page tb"><div class="tbh"><span>Particulars</span><span>Debit</span><span>Credit</span></div>
+    ${d.rows.map((r, i) => `<button class="tbr" data-tb="${i}"><span class="n">${h(r.name)}</span><span>${cell(r.dr)}</span><span>${cell(r.cr)}</span></button>
+      <div class="tbd" id="tbd${i}" hidden>${r.lines.map((l) => `<a class="tbr sub" href="${l.group ? `#/group/${enc(l.name)}` : `#/ledger/${enc(l.name)}`}"><span class="n">${h(l.name)}</span><span>${cell(l.amount > 0 ? l.amount : 0)}</span><span>${cell(l.amount < 0 ? -l.amount : 0)}</span></a>`).join("")}</div>`).join("")}
+    ${Math.abs(d.diff) > 0.005 ? `<div class="tbr"><span class="n od">Difference in opening balances</span><span>${cell(d.diff < 0 ? -d.diff : 0)}</span><span>${cell(d.diff > 0 ? d.diff : 0)}</span></div>` : ""}
+    <div class="tbr tot"><span class="n">Grand Total</span><span>${nf2.format(Math.max(d.dr, d.cr))}</span><span>${nf2.format(Math.max(d.dr, d.cr))}</span></div></section>
+    ${Math.abs(d.diff) > 0.005 ? `<p class="note" style="border:0">Debits and credits differ by ${rupees(Math.abs(d.diff))}: Tally shows this as a difference in opening balances, or a voucher didn't add up (see Sync check).</p>` : ""}`;
+  view.querySelectorAll("[data-tb]").forEach((b) => b.onclick = () => { const el = $(`#tbd${b.dataset.tb}`); el.hidden = !el.hidden; b.classList.toggle("open", !el.hidden); });
+}
+
+/* ---------------------------------------------------------------- Expenses */
+async function vExpenses() {
+  setTitle(true);
+  const d = await api(cpath("expenses", periodParams()));
+  view.innerHTML = `<h1 class="title">Expenses</h1>${periodBar(d.from, d.to)}
+    <section class="page"><div class="dbody">${kpis([["Total", short(d.total)], ["Direct", short(d.direct)], ["Indirect", short(d.indirect)]])}
+      ${barsV(d.months.map((m) => ({ label: monLabel(m.month), value: m.direct + m.indirect })))}</div></section>
+    <section class="page">${d.ledgers.map((l) => `<a class="lrow" href="#/ledger/${enc(l.ledger)}"><div class="main"><div class="nm">${h(l.ledger)}</div><div class="lmeta">${l.direct ? "Direct" : "Indirect"} expense · ${d.total ? Math.round(l.amount / d.total * 100) : 0}%</div></div><b>${rupees(l.amount)}</b></a>`).join("") || '<div class="empty">No expenses in this period.</div>'}</section>`;
+  wirePeriod(d.from, d.to);
+}
+
+/* ---------------------------------------------------------------- top items */
+async function vTop(kind, by) {
+  setTitle(true);
+  kind = kind === "purchase" ? "purchase" : "sales"; by = by === "qty" ? "qty" : "value";
+  const d = await api(cpath("topitems", { kind, by, ...periodParams() }));
+  view.innerHTML = `<h1 class="title">Items ${kind === "sales" ? "sold" : "purchased"} by ${by === "qty" ? "quantity" : "value"}</h1>
+    <div class="toolbar">${[["sales", "value", "Sold · value"], ["sales", "qty", "Sold · qty"], ["purchase", "value", "Purchased · value"], ["purchase", "qty", "Purchased · qty"]].map(([k, b, l]) =>
+      `<a class="chip ${k === kind && b === by ? "on" : ""}" href="#/top/${k}/${b}">${l}</a>`).join("")}</div>${periodBar(d.from, d.to)}
+    <section class="page"><div class="dbody">${kpis([["Total value (before tax)", short(d.total)], ["Items", nf0.format(d.items.length)]])}</div>
+    ${d.items.map((r, i) => `<a class="lrow" href="#/item/${enc(r.item)}"><div class="main"><div class="nm">${i + 1}. ${h(r.item)}</div>
+      <div class="lmeta">${qty(r.qty, r.unit)} · avg ₹${nf2.format(r.rate)} · ${r.bills} bills</div><div class="daybar"><span style="width:${Math.max(1, r.bar)}%"></span></div></div>
+      <b>${by === "qty" ? qty(r.qty, r.unit) : rupees(r.value)}</b></a>`).join("") || '<div class="empty">Nothing in this period.</div>'}</section>`;
+  wirePeriod(d.from, d.to);
+}
+
+/* ---------------------------------------------------------------- sales overview */
+const SOBY = [["month", "Month"], ["bill", "Bills"], ["ledger", "Ledger"], ["item", "Stock item"], ["vtype", "Voucher type"], ["lgroup", "Ledger group"], ["sgroup", "Stock group"]];
+async function vOverview(by) {
+  setTitle(true);
+  by = SOBY.some(([k]) => k === by) ? by : "month";
+  S.sokind = S.sokind || "sales";
+  const d = await api(cpath("overview", { by, kind: S.sokind, ...periodParams() }));
+  const link = (r) => by === "bill" ? `#/voucher/${r.id}` : by === "ledger" ? `#/ledger/${enc(r.name)}` : by === "item" ? `#/item/${enc(r.name)}` : by === "lgroup" ? `#/group/${enc(r.name)}` : "";
+  view.innerHTML = `<h1 class="title">${S.sokind === "sales" ? "Sales" : "Purchase"} overview</h1>
+    <div class="toolbar"><button class="chip ${S.sokind === "sales" ? "on" : ""}" data-sk="sales">Sales</button><button class="chip ${S.sokind === "purchase" ? "on" : ""}" data-sk="purchase">Purchase</button></div>
+    <div class="toolbar">${SOBY.map(([k, l]) => `<a class="chip ${k === by ? "on" : ""}" href="#/so/${k}">By ${l.toLowerCase()}</a>`).join("")}</div>
+    ${periodBar(d.from, d.to)}
+    <section class="page"><div class="dbody">${kpis([[["item", "sgroup"].includes(by) ? "Total before tax" : "Total with tax", short(d.total)], [by === "bill" ? "Bills" : "Rows", nf0.format(d.rows.length)]])}
+      ${by === "month" ? barsV(d.rows.map((r) => ({ label: monLabel(r.name), value: r.value }))) : ""}</div>
+    ${d.rows.map((r) => { const href = link(r); const inner = `<div class="main"><div class="nm">${h(by === "month" ? `${MON[+r.name.slice(5, 7) - 1]} ${r.name.slice(0, 4)}` : r.name || "(none)")}</div>
+      <div class="lmeta">${by === "bill" ? `${h(r.sub || "")} · ${fdate(r.date)}` : `${nf0.format(r.n)} ${by === "item" ? `bills · ${qty(r.qty, r.unit)}` : "bills"}`}</div>
+      ${by === "bill" ? "" : `<div class="daybar"><span style="width:${Math.max(1, r.bar)}%"></span></div>`}</div><b>${rupees(r.value)}</b>`;
+      return href ? `<a class="lrow" href="${href}">${inner}</a>` : `<div class="lrow">${inner}</div>`; }).join("") || '<div class="empty">Nothing in this period.</div>'}</section>`;
+  view.querySelectorAll("[data-sk]").forEach((b) => b.onclick = () => { S.sokind = b.dataset.sk; vOverview(by).catch(fail); });
+  wirePeriod(d.from, d.to);
+}
+
 function toggleTheme() {
   const next = (document.documentElement.dataset.theme || "light") === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
@@ -3261,9 +3441,11 @@ async function vEntries() {
   view.innerHTML = `<h1 class="title">Entries from phone</h1>${entryBar()}
     <section class="page">${d.entries.map((e) => {
       const x = e.data, [st, cls] = EST[e.status] || [e.status, ""];
-      const detail = e.kind === "sales" || e.kind === "purchase" ? `${x.number ? `No. ${h(x.number)}. ` : ""}` + x.lines.map((i) => `${h(i.item)}: ${nfq.format(i.qty)} ${h(i.unit)} at ₹${nf2.format(i.rate)} + ${i.gst}% GST${i.godown && i.godown !== "Main Location" ? `, ${h(i.godown)}` : ""}`).join("<br>") +
+      const detail = INVK.includes(e.kind) ? `${x.number ? `No. ${h(x.number)}. ` : ""}${x.against ? `Against ${h(x.against)}. ` : ""}` + x.lines.map((i) => `${h(i.item)}: ${nfq.format(i.qty)} ${h(i.unit)} at ₹${nf2.format(i.rate)} + ${i.gst}% GST${i.godown && i.godown !== "Main Location" ? `, ${h(i.godown)}` : ""}`).join("<br>") +
           (x.charges || []).map((c) => `<br>${h(c.ledger)}: ₹${nf2.format(c.amount)}${c.gst ? ` + ${c.gst}% GST` : ""}`).join("") + `<br>Total ₹${nf2.format(x.amount)}${x.igst ? " (IGST)" : ""}`
-        : e.kind === "order" ? x.items.map((i) => `${h(i.item)}: ${nfq.format(i.qty)} ${h(i.unit)} at ₹${nf2.format(i.rate)}`).join("<br>")
+        : e.kind === "sjournal" ? [["Out", x.out], ["In", x["in"]]].filter(([, r]) => r.length).map(([l, r]) => `${l}: ` + r.map((i) => `${h(i.item)} ${nfq.format(i.qty)} ${h(i.unit)}${i.godown !== "Main Location" ? ` (${h(i.godown)})` : ""}`).join(", ")).join("<br>")
+        : e.kind === "party" ? [h(x.group), x.state ? h(x.state) : "", x.gstin ? `GSTIN ${h(x.gstin)}` : "", x.mobile ? h(x.mobile) : "", x.credit_days ? `${x.credit_days} days credit` : ""].filter(Boolean).join(", ")
+        : e.kind === "order" || e.kind === "porder" ? x.items.map((i) => `${h(i.item)}: ${nfq.format(i.qty)} ${h(i.unit)} at ₹${nf2.format(i.rate)}`).join("<br>")
         : e.kind === "journal" ? x.lines.map((l) => `${l.side === "dr" ? "Dr" : "Cr"} ${h(l.ledger)} ₹${nf2.format(l.amount)}`).join("<br>")
         : e.kind === "contra" ? `From ${h(x.account)} to ${h(x.to)}`
         : e.kind === "stockitem" ? [`Group ${h(x.group)}, unit ${h(x.unit)}`, x.hsn ? `HSN ${h(x.hsn)}` : "", x.gst !== null && x.gst !== undefined ? `GST ${x.gst}%` : "", x.alias ? `alias ${h(x.alias)}` : "", x.barcode ? `barcode ${h(x.barcode)}` : ""].filter(Boolean).join(", ")
@@ -3272,13 +3454,13 @@ async function vEntries() {
       if (S.me.owner && e.status === "approval") btn.push(`<button class="btn primary" data-act="approve" data-id="${e.id}">Approve</button><button class="btn" data-act="reject" data-id="${e.id}">Reject</button>`);
       if (e.status === "failed" && (S.me.owner || e.by === me)) btn.push(`<button class="btn" data-act="retry" data-id="${e.id}">Try again</button>`);
       if (["approval", "queued", "failed"].includes(e.status) && (S.me.owner || e.by === me)) btn.push(`<button class="btn" data-act="cancel" data-id="${e.id}">Cancel</button>`);
-      return `<div class="entry"><div class="row" style="cursor:default"><div class="main"><div class="name">${e.kind === "stockitem" ? "New stock item" : h(x.vtype)}: ${h(x.party)}</div>
+      return `<div class="entry"><div class="row" style="cursor:default"><div class="main"><div class="name">${e.kind === "stockitem" ? "New stock item" : e.kind === "party" ? "New party" : h(x.vtype)}: ${h(e.kind === "sjournal" ? (x.narration || "stock moved") : x.party)}</div>
           <div class="meta">${fdate(x.date)}, by ${h(e.by)}${e.approved_by && e.approved_by !== e.by ? `, approved by ${h(e.approved_by)}` : ""}</div>
           <div class="meta">${detail}${x.narration ? `<br><i>${h(x.narration)}</i>` : ""}</div>
           ${x.photo ? `<a href="/api/photo/${x.photo}" target="_blank" rel="noopener"><img class="ethumb" src="/api/photo/${x.photo}" alt="Bill photo" loading="lazy"></a>` : ""}
-          <div class="meta"><span class="est ${cls}">${st}</span>${e.status === "done" && e.done ? ` ${ago(e.done)}` : ""}${e.voucher_id ? ` · <a href="#/voucher/${e.voucher_id}">Open the voucher</a>` : e.status === "done" && e.kind !== "stockitem" ? (Date.now() / 1000 - (e.done || 0) < 3600 ? " · shows in My vouchers after the next sync" : " · its voucher isn't in the synced data (changed or deleted in Tally?)") : ""}</div>
+          <div class="meta"><span class="est ${cls}">${st}</span>${e.status === "done" && e.done ? ` ${ago(e.done)}` : ""}${e.voucher_id ? ` · <a href="#/voucher/${e.voucher_id}">Open the voucher</a>` : e.status === "done" && !["stockitem", "party"].includes(e.kind) ? (Date.now() / 1000 - (e.done || 0) < 3600 ? " · shows in My vouchers after the next sync" : " · its voucher isn't in the synced data (changed or deleted in Tally?)") : ""}</div>
           ${e.error ? `<div class="meta od">${h(e.error)}</div>` : ""}</div>
-        <div class="end">${e.kind === "stockitem" ? "" : money(x.amount)}</div></div>${btn.length ? `<div class="actions" style="padding:0 14px 12px">${btn.join("")}</div>` : ""}</div>`;
+        <div class="end">${e.kind === "stockitem" || e.kind === "party" ? "" : money(x.amount)}</div></div>${btn.length ? `<div class="actions" style="padding:0 14px 12px">${btn.join("")}</div>` : ""}</div>`;
     }).join("") || '<div class="empty">No entries made in the app yet.</div>'}</section>
     <p class="note" style="border:0">Once in Tally, each one is listed under <a href="#/vouchers" onclick="S.vsrc='app'">Vouchers → My vouchers</a>, marked <span class="badge appb" style="margin:0">App</span> wherever vouchers are listed. Entries go into Tally the next time the Tally PC syncs (every 10 minutes while Tally is open), then show up in the app like any other voucher. Each has "entered on phone by …" in its narration.</p>`;
   view.querySelectorAll("[data-act]").forEach((b) => b.onclick = async () => {
@@ -3339,13 +3521,53 @@ async function vNewItem() {
   };
 }
 
+async function vNewParty() {
+  setTitle(true);
+  const f = await api(cpath("entry_form", { kind: "party" }));
+  const opt = (arr, sel) => arr.map((x) => `<option ${x === sel ? "selected" : ""}>${h(x)}</option>`).join("");
+  view.innerHTML = `<h1 class="title">New party</h1>
+    <section class="page"><form class="form" id="npf" style="padding-top:14px" autocomplete="off">
+      <label>Name<input name="name" required maxlength="100" placeholder="As it should appear in Tally"></label>
+      <label>Customer or supplier<select name="group">${f.groups.map((g) => `<option value="${h(g)}">${g === "Sundry Debtors" ? "Customer (Sundry Debtors)" : g === "Sundry Creditors" ? "Supplier (Sundry Creditors)" : h(g)}</option>`).join("")}</select></label>
+      <label>GSTIN (optional)<input name="gstin" maxlength="15" autocapitalize="characters" placeholder="e.g. 08ABCDE1234F1Z5"><span class="hint" id="npgst"></span></label>
+      <label>State<select name="state"><option value="">Not set</option>${opt(f.states, "")}</select></label>
+      <div class="two"><label>Mobile (optional)<input name="mobile" type="tel" inputmode="tel" maxlength="14"></label>
+        <label>Credit days (optional)<input name="credit_days" type="number" min="0" max="999" inputmode="numeric" placeholder="e.g. 30"></label></div>
+      <label>Email (optional)<input name="email" type="email" maxlength="100"></label>
+      <label>Address (optional)<textarea name="address" rows="3" maxlength="400" placeholder="One line per line of the address"></textarea></label>
+      <label>PIN code (optional)<input name="pincode" inputmode="numeric" maxlength="6" pattern="\\d{6}"></label>
+      <button class="btn primary" type="submit">Save</button><div class="msg" id="npmsg" role="status"></div>
+      <p class="hint">${S.me.owner || can("e_direct") ? "It goes into Tally the next time the Tally PC syncs, then shows under Ledgers." : "The owner approves it first, then it goes into Tally at the next sync."} Bahi only ever creates the party; a ledger Tally already has is never changed. Opening balances are entered in Tally.</p>
+    </form></section>`;
+  const form = $("#npf");
+  form.gstin.oninput = () => {
+    const g = form.gstin.value.trim().toUpperCase(), st = f.codes[g.slice(0, 2)];
+    if (g.length >= 2 && st) { form.state.value = st; $("#npgst").textContent = `State from the GSTIN: ${st}`; } else $("#npgst").textContent = "";
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { kind: "party" };
+    ["name", "group", "gstin", "state", "mobile", "credit_days", "email", "address", "pincode"].forEach((k) => body[k] = form[k].value);
+    const btn = form.querySelector("button[type=submit]"); btn.disabled = true; $("#npmsg").textContent = "Saving";
+    const r = await fetch(cpath("entry"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    btn.disabled = false;
+    if (!r.ok) { $("#npmsg").textContent = j.error || "Couldn't save."; return; }
+    toast(j.entry.status === "approval" ? "Saved. It goes to the owner for approval." : "Saved. It goes into Tally at the next sync.");
+    location.hash = "#/entries";
+  };
+}
+
 async function vNewEntry(kind) {
   setTitle(true);
   if (!ENTRY[kind] || !can(ENTRY[kind][1])) { view.innerHTML = '<div class="empty">You can\'t make this kind of entry.</div>'; return; }
   if (kind === "stockitem") return vNewItem();
+  if (kind === "party") return vNewParty();
   const f = await api(cpath("entry_form", { kind }));
-  const order = kind === "order", rec = kind === "receipt", jv = kind === "journal", contra = kind === "contra";
-  const inv = kind === "sales" || kind === "purchase", sale = kind === "sales";
+  const order = kind === "order" || kind === "porder", po = kind === "porder", rec = kind === "receipt", jv = kind === "journal", contra = kind === "contra";
+  const inv = INVK.includes(kind), sale = SALESIDE.includes(kind), sj = kind === "sjournal";
+  const ret = kind === "credit" || kind === "debit", note = kind === "dnote" || kind === "rnote";
+  const what = { sales: "Invoice", purchase: "Invoice", credit: "Credit note", debit: "Debit note", dnote: "Delivery note", rnote: "Receipt note" }[kind] || "";
   const list = (id, arr) => `<datalist id="${id}">${arr.map((x) => `<option value="${h(x)}">`).join("")}</datalist>`;
   const sel = (name, arr) => `<select name="${name}">${arr.map((x) => `<option>${h(x)}</option>`).join("")}</select>`;
   view.innerHTML = `<h1 class="title">New ${ENTRY[kind][0].toLowerCase()}</h1>
@@ -3353,9 +3575,12 @@ async function vNewEntry(kind) {
       <label>Voucher type${sel("vtype", f.vtypes)}${f.vtypes.length > 1 ? `<span class="hint">${f.vtypes.length} ${h(ENTRY[kind][0].toLowerCase())} types in Tally</span>` : ""}</label>
       <label>Date<input type="date" name="date" value="${f.today}" required></label>
       ${inv ? `<label>${sale ? "Customer" : "Supplier"}<input name="party" list="plist" required placeholder="Start typing a name">${list("plist", f.parties)}</label>
-        ${sale ? '<div id="cwarn"></div>' : ""}
-        ${sale ? `<label>Invoice no.<input name="number" value="${h(f.next_number[f.vtypes[0]] || "")}" placeholder="Leave empty and Tally numbers it"></label>`
-          : `<div class="two"><label>Supplier's invoice no.<input name="number" required></label><label>Invoice date<input type="date" name="ref_date" value="${f.today}" required></label></div>`}
+        ${kind === "sales" || kind === "dnote" ? '<div id="cwarn"></div>' : ""}
+        ${sale ? `<label>${what} no.<input name="number" value="${h(f.next_number[f.vtypes[0]] || "")}" placeholder="Leave empty and Tally numbers it"></label>`
+          : kind === "purchase" ? `<div class="two"><label>Supplier's invoice no.<input name="number" required></label><label>Invoice date<input type="date" name="ref_date" value="${f.today}" required></label></div>`
+          : `<div class="two"><label>Supplier's ${kind === "rnote" ? "challan" : "note"} no. (optional)<input name="number"></label><label>Its date (optional)<input type="date" name="ref_date"></label></div>`}
+        ${ret ? `<label>Against bill (optional)<select name="against"><option value="">Not against a bill</option></select><span class="hint">${kind === "credit" ? "Goods returned by the customer come back into stock, and what they owe goes down." : "Goods returned to the supplier go out of stock, and what you owe them goes down."}</span></label>` : ""}
+        ${note ? `<p class="hint">${kind === "dnote" ? "Goods sent to the customer before the bill: they go out of stock now, and the invoice is made against this note in Tally." : "Goods received before the supplier's bill: they come into stock now, and the purchase is made against this note in Tally."}</p>` : ""}
         <label><span><input type="checkbox" name="igst"> ${sale ? "Customer" : "Supplier"} is in another state (IGST)</span></label>
         <p class="hint" id="pstate"></p>
         <div id="items"></div><div class="actions" style="padding:0"><button class="btn" type="button" id="additem">+ Add item</button><button class="btn" type="button" id="scanitem">▥ Scan items</button></div>${list("ilist", f.items.map((i) => i.name))}
@@ -3366,20 +3591,25 @@ async function vNewEntry(kind) {
         <div class="info" id="itot" style="padding:4px 0 8px"></div>`
       : jv ? `<div id="jlines"></div>${list("llist", f.ledgers)}<button class="btn" type="button" id="addline">+ Add line</button>
         <div class="total">Dr <b id="jdr">₹0</b> &nbsp; Cr <b id="jcr">₹0</b> <span id="jdiff" class="od"></span></div>`
+      : sj ? `<p class="hint" style="margin:0">Move stock between godowns, or turn some items into others. Items going out are taken off stock; items coming in are added.</p>
+        ${list("ilist", f.items.map((i) => i.name))}
+        <div class="sjside"><div class="block-title" style="padding:0">Going out (source)</div><div id="sjout"></div><button class="btn" type="button" data-sjadd="out">+ Add item</button></div>
+        <div class="sjside"><div class="block-title" style="padding:0">Coming in (destination)</div><div id="sjin"></div><button class="btn" type="button" data-sjadd="in">+ Add item</button></div>
+        <div class="total" id="sjtot"></div>`
       : contra ? `<label>From${sel("account", f.accounts)}</label><label>To${sel("to", f.accounts.slice(1).concat(f.accounts.slice(0, 1)))}</label>
         <label>Amount (₹)<input type="number" name="amount" min="0.01" step="0.01" inputmode="decimal" required></label>`
-      : `<label>${order ? "Customer" : rec ? "Received from" : "Paid to"}<input name="party" list="plist" required placeholder="Start typing a name">${list("plist", f.parties)}</label>${order ? '<div id="cwarn"></div>' : ""}`}
-      ${jv || contra || inv ? "" : order ? `
+      : `<label>${po ? "Supplier" : order ? "Customer" : rec ? "Received from" : "Paid to"}<input name="party" list="plist" required placeholder="Start typing a name">${list("plist", f.parties)}</label>${order && !po ? '<div id="cwarn"></div>' : ""}`}
+      ${jv || contra || inv || sj ? "" : order ? `
         <div id="items"></div><div class="actions" style="padding:0"><button class="btn" type="button" id="additem">+ Add item</button><button class="btn" type="button" id="scanitem">▥ Scan items</button></div>${list("ilist", f.items.map((i) => i.name))}
         <div class="total">Total before tax <b id="otot">₹0</b></div>
-        <label>Deliver by (optional)<input type="date" name="due"></label>
-        ${f.sales_ledgers.length > 1 ? `<label>Sales ledger${sel("sales_ledger", f.sales_ledgers)}</label>` : ""}
-        <p class="hint">GST is added when the order is turned into an invoice in Tally.</p>`
+        <label>${po ? "Expected by" : "Deliver by"} (optional)<input type="date" name="due"></label>
+        ${f.sales_ledgers.length > 1 ? `<label>${po ? "Purchase" : "Sales"} ledger${sel("sales_ledger", f.sales_ledgers)}</label>` : ""}
+        <p class="hint">GST is added when the order is turned into ${po ? "a purchase" : "an invoice"} in Tally.</p>`
       : `<label>${rec ? "Into" : "From"}${sel("account", f.accounts)}</label>
         <div id="bills"></div>
         <label>Amount (₹)<input type="number" name="amount" min="0.01" step="0.01" inputmode="decimal" required></label>`}
-      <label>Narration (optional)<input name="narration" maxlength="500" placeholder="${order ? "e.g. Deliver to shop" : inv ? "e.g. Sent with Ramesh, vehicle RJ23 GA 1234" : jv ? "e.g. Rent for October" : "e.g. Cheque no. 12345"}"></label>
-      ${order ? "" : `<label>Bill photo (optional)<input type="file" name="photo" accept="image/*" capture="environment"><span class="hint">Take a photo of the bill or receipt. It stays in Bahi for the owner to see when approving; it isn't sent to Tally.</span></label><img id="ephoto" class="ephoto" hidden alt="">`}
+      <label>Narration (optional)<input name="narration" maxlength="500" placeholder="${po ? "e.g. Send by Friday" : order ? "e.g. Deliver to shop" : ret ? "e.g. Damaged in transit" : sj ? "e.g. Moved to back store" : inv ? "e.g. Sent with Ramesh, vehicle RJ23 GA 1234" : jv ? "e.g. Rent for October" : "e.g. Cheque no. 12345"}"></label>
+      ${order || sj ? "" : `<label>Bill photo (optional)<input type="file" name="photo" accept="image/*" capture="environment"><span class="hint">Take a photo of the bill or receipt. It stays in Bahi for the owner to see when approving; it isn't sent to Tally.</span></label><img id="ephoto" class="ephoto" hidden alt="">`}
       <button class="btn primary" type="submit">Save</button><div class="msg" id="emsg" role="status"></div>
       <p class="hint">${S.me.owner || can("e_direct") ? "It goes into Tally the next time the Tally PC syncs." : "The owner approves it first, then it goes into Tally at the next sync."}</p>
     </form></section>`;
@@ -3455,7 +3685,7 @@ async function vNewEntry(kind) {
       if (form.round && form.round.checked) { ro = r2(Math.round(total) - total); total = r2(total + ro); }
       const ln = (l, v) => `<div style="display:flex;justify-content:space-between"><span>${l}</span><span>${v}</span></div>`;
       $("#itot").innerHTML = ln("Items", rupees(itemsTotal)) + (other ? ln("Other charges", (other < 0 ? "−" : "") + rupees(Math.abs(other))) : "") + (igst ? ln("IGST", rupees(tax)) : ln("CGST", rupees(tax / 2)) + ln("SGST", rupees(tax / 2)))
-        + (ro ? ln("Round off", `${ro > 0 ? "+" : "−"}${nf2.format(Math.abs(ro))}`) : "") + ln("<b>Invoice total</b>", `<b>${rupees(total)}</b>`);
+        + (ro ? ln("Round off", `${ro > 0 ? "+" : "−"}${nf2.format(Math.abs(ro))}`) : "") + ln(`<b>${what} total</b>`, `<b>${rupees(total)}</b>`);
     };
     const add = () => {
       const row = document.createElement("div"); row.className = "irow";
@@ -3495,6 +3725,12 @@ async function vNewEntry(kind) {
       form.igst.checked = other;
       $("#pstate").textContent = p.state ? `${p.state}${p.gstin ? `, GSTIN ${p.gstin}` : ""}` : (f.parties.includes(form.party.value) ? "State not set in Tally: tick IGST yourself if they're in another state" : "");
       tot();
+      if (ret) {
+        form.against.innerHTML = '<option value="">Not against a bill</option>';
+        if (f.parties.includes(form.party.value)) api(cpath("party_bills", { name: form.party.value })).then((b) => {
+          form.against.innerHTML += b.bills.map((x) => `<option value="${h(x.ref)}">${h(x.ref)}${x.date ? `, ${fdate(x.date)}` : ""}: ₹${nf2.format(x.amount)} pending</option>`).join("");
+        }).catch(() => {});
+      }
     };
     form.igst.onchange = tot;
     if (form.round) form.round.onchange = tot;
@@ -3532,6 +3768,30 @@ async function vNewEntry(kind) {
     add("dr"); add("cr");
   } else if (contra) {
     // nothing extra
+  } else if (sj) {
+    const items = Object.fromEntries(f.items.map((i) => [i.name, i]));
+    const tot = () => {
+      const sum = (id) => [...$(id).querySelectorAll(".irow")].reduce((a, r) => a + (+r.querySelector("[name=qty]").value || 0) * (+r.querySelector("[name=rate]").value || 0), 0);
+      $("#sjtot").innerHTML = `Out <b>${rupees(sum("#sjout"))}</b> &nbsp; In <b>${rupees(sum("#sjin"))}</b>`;
+    };
+    const add = (side) => {
+      const row = document.createElement("div"); row.className = "irow";
+      row.innerHTML = `<label>Item<input name="item" list="ilist" placeholder="Start typing an item"></label>
+        <div class="two"><label>Qty<input name="qty" type="number" min="0" step="any" inputmode="decimal"></label><label>Rate<input name="rate" type="number" min="0" step="0.01" inputmode="decimal"></label></div>
+        ${f.godowns.length > 1 ? `<label>Godown<select name="godown">${f.godowns.map((g) => `<option>${h(g)}</option>`).join("")}</select></label>` : `<input type="hidden" name="godown" value="${h(f.godowns[0])}">`}
+        <p class="hint" data-info></p>`;
+      $(side === "out" ? "#sjout" : "#sjin").appendChild(row);
+      row.querySelector("[name=item]").onchange = (e) => {
+        const it = items[e.target.value];
+        row.querySelector("[data-info]").textContent = it ? `${nfq.format(it.in_hand || 0)} ${it.unit} in hand` : "Pick an item from the list";
+        if (it && !row.querySelector("[name=rate]").value) row.querySelector("[name=rate]").value = it.rate || "";
+        const gd = row.querySelector("select[name=godown]"); if (it && gd && side === "out") gd.value = it.godown;
+        tot();
+      };
+      row.oninput = tot;
+    };
+    view.querySelectorAll("[data-sjadd]").forEach((b) => b.onclick = () => add(b.dataset.sjadd));
+    add("out"); add("in"); tot();
   } else if (order) {
     const items = Object.fromEntries(f.items.map((i) => [i.name, i]));
     const add = () => {
@@ -3555,7 +3815,7 @@ async function vNewEntry(kind) {
     };
     $("#additem").onclick = add; add();
     $("#scanitem").onclick = () => scanItems(add).catch(fail);
-    if (S.prefill && S.prefill.kind === "order") {          // from a quotation: its customer and items
+    if (!po && S.prefill && S.prefill.kind === "order") {          // from a quotation: its customer and items
       const pf = S.prefill; S.prefill = null;
       form.party.value = pf.party; form.party.dispatchEvent(new Event("change"));
       pf.items.forEach((it, i) => {
@@ -3595,12 +3855,16 @@ async function vNewEntry(kind) {
       body.number = form.number.value; body.igst = form.igst.checked; body.round = form.round ? form.round.checked : false;
       body.ledger = form.ledger ? form.ledger.value : "";
       if (!sale) body.ref_date = form.ref_date.value;
+      if (ret) body.against = form.against.value;
       body.charges = [...$("#charges").querySelectorAll(".crow")].map((r) => ({ ledger: r.querySelector("[name=cled]").value, amount: r.querySelector("[name=camt]").value, gst: r.querySelector("[name=cgst]").value })).filter((c) => c.ledger);
       body.lines = [...$("#items").querySelectorAll(".irow")].map((r) => ({ item: r.querySelector("[name=item]").value, qty: r.querySelector("[name=qty]").value, rate: r.querySelector("[name=rate]").value, amount: r.querySelector("[name=amount]").value, gst: r.querySelector("[name=gst]").value, godown: r.querySelector("[name=godown]").value })).filter((i) => i.item);
     } else if (jv) {
       body.lines = [...$("#jlines").querySelectorAll(".irow")].map((r) => ({ ledger: r.querySelector("[name=led]").value, side: r.querySelector("[name=side]").value, amount: r.querySelector("[name=amt]").value })).filter((x) => x.ledger);
     } else if (contra) {
       body.account = form.account.value; body.to = form.to.value; body.amount = form.amount.value;
+    } else if (sj) {
+      const rows = (id) => [...$(id).querySelectorAll(".irow")].map((r) => ({ item: r.querySelector("[name=item]").value, qty: r.querySelector("[name=qty]").value, rate: r.querySelector("[name=rate]").value, godown: r.querySelector("[name=godown]").value })).filter((i) => i.item);
+      body.out = rows("#sjout"); body["in"] = rows("#sjin");
     } else if (order) {
       body.items = [...$("#items").querySelectorAll(".irow")].map((r) => ({ item: r.querySelector("[name=item]").value, qty: r.querySelector("[name=qty]").value, rate: r.querySelector("[name=rate]").value })).filter((i) => i.item);
       body.due = form.due.value; body.sales_ledger = form.sales_ledger ? form.sales_ledger.value : undefined;
@@ -3847,6 +4111,12 @@ async function route() {
       case "godowns": await vGodowns(parts[1]); break;
       case "brs": await vBRS(parts[1]); break;
       case "reports": vReports(); break;
+      case "dash": await vDash(); break;
+      case "tb": await vTB(); break;
+      case "expenses": await vExpenses(); break;
+      case "top": await vTop(parts[1], parts[2]); break;
+      case "so": await vOverview(parts[1]); break;
+      case "stockf": S.stab = ["sum", "grp"].includes(parts[1]) ? parts[1] : "list"; if (S.stab === "list") S.schip = parts[1]; S.sgrp = ""; location.replace("#/stock"); return;
       case "daybook": await vDaybook(params.get("type") ?? ""); break;
       case "voucher": await vVoucher(parts[1]); break;
       case "pl": await vPL(); break;

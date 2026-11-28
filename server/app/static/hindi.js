@@ -70,6 +70,11 @@ const HI = {
   "Avg buy": "औसत खरीद", "Sold value": "बिक्री मूल्य", "Remind": "याद दिलाएँ", "Overdue": "अतिदेय", "Not due yet": "अभी देय नहीं",
   "No due date": "देय तिथि नहीं", "Groups": "ग्रुप", "Godown": "गोदाम", "List": "सूची", "Bills": "बिल", "Follow-up": "फॉलो-अप",
   "Create": "बनाएँ", "Pending eInvoice": "बाकी ई-इनवॉइस", "Low stock alert": "कम स्टॉक अलर्ट", "Scan": "स्कैन", "Receivables": "मिलना है", "Payables": "देना है",
+  "Analysis": "विश्लेषण", "Trial Balance": "ट्रायल बैलेंस", "Expenses": "खर्च", "Favourites ": "पसंदीदा", "Accounting Reports": "लेखा रिपोर्ट",
+  "My Entries": "मेरी एंट्री", "Financial Reports": "वित्तीय रिपोर्ट", "Top Reports": "टॉप रिपोर्ट", "Sales Overview": "बिक्री सारांश",
+  "Stock Reports": "स्टॉक रिपोर्ट", "GST Reports": "जीएसटी रिपोर्ट", "More": "और", "Create Transaction": "एंट्री बनाएँ", "Credit Note": "क्रेडिट नोट",
+  "Debit Note": "डेबिट नोट", "Delivery Note": "डिलीवरी नोट", "Receipt Note": "रसीद नोट", "Purchase Order": "खरीद ऑर्डर", "Stock Journal": "स्टॉक जर्नल",
+  "Physical Stock": "भौतिक स्टॉक", "Party": "पार्टी", "Quotation": "कोटेशन",
 };
 const HI_ATTR = { "Search items": "आइटम खोजें", "Find an item": "आइटम खोजें", "Search": "खोजें", "Search ledgers": "लेजर खोजें", "Search vouchers": "वाउचर खोजें" };
 

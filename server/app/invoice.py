@@ -52,9 +52,16 @@ def _next_number(last):
     return m.group(1) + n + m.group(3)
 
 
+# the invoice-style entries: which side of the business each is on (customers or suppliers), Tally's base voucher
+# type, and which way it moves money and stock: +1 is the party debited and stock going out (a sale)
+INV = {"sales": ("s", "Sales", 1), "purchase": ("p", "Purchase", -1), "credit": ("s", "Credit Note", -1),
+       "debit": ("p", "Debit Note", 1), "dnote": ("s", "Delivery Note", 1), "rnote": ("p", "Receipt Note", -1)}
+
+
 def form(cid, kind):
-    sales = kind == "sales"
-    base = "Sales" if sales else "Purchase"
+    sales = INV[kind][0] == "s"
+    base = INV[kind][1]
+    hist = "Sales" if sales else "Purchase"      # rates, ledgers and taxes are learnt from the sales (or purchase) invoices
     with store.conn() as c:
         co = c.execute("SELECT info FROM company WHERE id=?", (cid,)).fetchone()
         co_state = (json.loads(co["info"] or "{}") if co else {}).get("state", "")
@@ -62,7 +69,7 @@ def form(cid, kind):
                                                (cid, base, base))] or [base]
         leds = [dict(r) for r in c.execute("SELECT name, chain, gstin, gst_head, extra FROM ledger WHERE company_id=?", (cid,))]
         used = {r["ledger"]: (r["n"], r["s"]) for r in c.execute("""SELECT vl.ledger, COUNT(*) n, SUM(vl.amount) s FROM vline vl
-            JOIN voucher v ON v.id=vl.voucher_id WHERE v.company_id=? AND v.base=? GROUP BY vl.ledger""", (cid, base))}
+            JOIN voucher v ON v.id=vl.voucher_id WHERE v.company_id=? AND v.base=? GROUP BY vl.ledger""", (cid, hist))}
         # parties: customers (or suppliers) first, then cash and bank (cash sales), then everything else
         first = "|Sundry Debtors|" if sales else "|Sundry Creditors|"
         skip = ("|Duties & Taxes|", "|Sales Accounts|", "|Purchase Accounts|")
@@ -116,7 +123,7 @@ def form(cid, kind):
                     (inferred if len(names) == 1 else weak)[it] = g
         last = {r["item"]: r["rate"] for r in c.execute(
             """SELECT vi.item, vi.rate FROM vitem vi JOIN voucher v ON v.id=vi.voucher_id
-               WHERE v.company_id=? AND v.base=? AND vi.rate>0 ORDER BY v.date, v.id""", (cid, base))}
+               WHERE v.company_id=? AND v.base=? AND vi.rate>0 ORDER BY v.date, v.id""", (cid, hist))}
         items = []
         for r in c.execute("SELECT name, unit, hsn, gst, closing_rate, closing_qty FROM stock WHERE company_id=? ORDER BY name", (cid,)):
             g = r["gst"] if r["gst"] is not None else inferred.get(r["name"], weak.get(r["name"]))
@@ -178,8 +185,8 @@ def _pick_item_ledger(f, chosen, rate):
     return None
 
 
-def clean(cid, kind, d, f, num):
-    sales = kind == "sales"
+def clean(cid, kind, d, f, num, pending=None):
+    sales = INV[kind][0] == "s"
     party = str(d.get("party") or "")
     if party not in f["parties"]:
         raise ValueError("Pick a party from the list.")
@@ -272,8 +279,20 @@ def clean(cid, kind, d, f, num):
            "party_state": pstate, "company_state": f["company_state"],
            "party_gstin": f["party_info"].get(party, {}).get("gstin", "")}
     number = str(d.get("number") or "").strip()[:40]
+    if kind in ("credit", "debit") and d.get("against"):
+        # a return against one of the party's pending bills
+        ref = str(d["against"])
+        if pending is None or ref not in {b["ref"] for b in pending(party)}:
+            raise ValueError(f"Bill {ref} is not pending for {party}.")
+        out["against"] = ref
     if sales:
         out["number"] = number
+    elif kind != "purchase":
+        out["number"] = number               # the supplier's note or challan number, if any
+        ref_date = str(d.get("ref_date") or "")
+        if ref_date:
+            date.fromisoformat(ref_date)
+            out["ref_date"] = ref_date
     else:
         if not number:
             raise ValueError("Enter the supplier's invoice number.")
@@ -289,7 +308,8 @@ def clean(cid, kind, d, f, num):
 def body_xml(e):
     """The Tally voucher (head fields after VOUCHER, and its entries) for an invoice entry."""
     d = e["data"]
-    sales = e["kind"] == "sales"
+    kind = e["kind"]
+    sales = INV[kind][0] == "s"
     dt = d["date"].replace("-", "")
 
     def amt(x):
@@ -303,9 +323,12 @@ def body_xml(e):
     head = ""
     if sales and d.get("number"):
         head += f"<VOUCHERNUMBER>{escape(d['number'])}</VOUCHERNUMBER>"
-    if not sales:
-        head += (f"<REFERENCE>{escape(d['number'])}</REFERENCE>"
-                 f"<REFERENCEDATE>{d['ref_date'].replace('-', '')}</REFERENCEDATE>")
+    if not sales and d.get("number"):
+        head += f"<REFERENCE>{escape(d['number'])}</REFERENCE>"
+    if not sales and d.get("ref_date"):
+        head += f"<REFERENCEDATE>{d['ref_date'].replace('-', '')}</REFERENCEDATE>"
+    if sales and d.get("against"):
+        head += f"<REFERENCE>{escape(d['against'])}</REFERENCE>"
     if d.get("party_gstin"):
         head += f"<PARTYGSTIN>{escape(d['party_gstin'])}</PARTYGSTIN>"
     pos = d.get("party_state") if sales else d.get("company_state")
@@ -317,18 +340,20 @@ def body_xml(e):
              "<ISINVOICE>Yes</ISINVOICE><VCHENTRYMODE>Item Invoice</VCHENTRYMODE>")
     if sales:
         head += f"<BASICBUYERNAME>{escape(d['party'])}</BASICBUYERNAME>"
-    sign = 1 if sales else -1              # sales: party debited, items and tax credited; purchase the other way
-    bill_name = d.get("number") or ""
+    sign = INV[kind][2]                    # sales: party debited, items and tax credited; purchase the other way
     bills = ""
-    if bill_name:
-        bills = (f"<BILLALLOCATIONS.LIST><NAME>{escape(bill_name)}</NAME><BILLTYPE>New Ref</BILLTYPE>"
+    if kind in ("sales", "purchase") and d.get("number"):
+        bills = (f"<BILLALLOCATIONS.LIST><NAME>{escape(d['number'])}</NAME><BILLTYPE>New Ref</BILLTYPE>"
+                 f"<AMOUNT>{amt(-sign * d['amount'])}</AMOUNT></BILLALLOCATIONS.LIST>")
+    elif d.get("against"):                 # a credit or debit note settles (part of) the bill it's against
+        bills = (f"<BILLALLOCATIONS.LIST><NAME>{escape(d['against'])}</NAME><BILLTYPE>Agst Ref</BILLTYPE>"
                  f"<AMOUNT>{amt(-sign * d['amount'])}</AMOUNT></BILLALLOCATIONS.LIST>")
     body = line("LEDGERENTRIES.LIST", d["party"], sign * d["amount"], "<ISPARTYLEDGER>Yes</ISPARTYLEDGER>")
     body = body.replace("</LEDGERENTRIES.LIST>", bills + "</LEDGERENTRIES.LIST>", 1)
     for l in d["lines"]:
         q = f" {l['qty']:g} {escape(l['unit'])}"
-        a = -sign * l["amount"]             # sales: credit (positive in Tally); purchase: debit (negative)
-        deemed = "No" if sales else "Yes"
+        a = -sign * l["amount"]             # stock out (sales): credit (positive in Tally); stock in: debit (negative)
+        deemed = "No" if sign > 0 else "Yes"
         body += (f"<ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>{escape(l['item'])}</STOCKITEMNAME>"
                  f"<ISDEEMEDPOSITIVE>{deemed}</ISDEEMEDPOSITIVE><RATE>{_fmt_rate(l['rate'])}/{escape(l['unit'])}</RATE>"
                  f"<AMOUNT>{amt(-a)}</AMOUNT><ACTUALQTY>{q}</ACTUALQTY><BILLEDQTY>{q}</BILLEDQTY>"
