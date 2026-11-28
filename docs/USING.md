@@ -296,6 +296,8 @@ Every entry starts with **Voucher type**: a list of your own Tally voucher types
 
 The entry does **not** go into Tally straight away. Your server keeps it, and the Tally PC adds it to Tally the next time it syncs: within 10 minutes while the PC is on and Tally is open, or at once with `Sync-Now.bat`. Each one gets *(entered on phone by …)* added to its narration, so you can spot them in Tally.
 
+**My vouchers:** every voucher made in the app is marked **App** wherever vouchers are listed, and **Vouchers → My vouchers** lists only those (**From Tally** lists the ones made in Tally). Bahi knows them by the "(entered on phone by …, Bahi #12)" it adds to the narration, so keep that part if you edit the narration in Tally. In **Entries from phone**, an entry that's in Tally has a link to its voucher.
+
 **Reports → Entries from phone** shows every entry and where it is:
 
 | Status | Meaning |

@@ -1393,14 +1393,18 @@ def daybook(cid, d_from=None, d_to=None, base="", offset=0, sub=""):
         if sub:
             extra += " AND vtype=?"
             args.append(sub)
-        rows = _rows(c, f"""SELECT id, date, vtype, base, number, party, amount, status FROM voucher
+        rows = _rows(c, f"""SELECT id, date, vtype, base, number, party, amount, status, narration FROM voucher
             WHERE company_id=? AND date BETWEEN ? AND ?{extra} ORDER BY date DESC, id DESC LIMIT ? OFFSET ?""",
                      args + [PAGE, int(offset)])
         total = c.execute(f"SELECT COUNT(*) n FROM voucher WHERE company_id=? AND date BETWEEN ? AND ?{extra}", args).fetchone()["n"]
         return {"from": f, "to": t, "vouchers": rows, "types": type_tree(c, cid), "total": total, "offset": int(offset)}
 
 
-def vouchers(cid, q="", d_from=None, d_to=None, base="", offset=0, sub=""):
+APP_MARK = "(entered on phone by"          # every voucher made in the app carries this in its narration
+
+
+def vouchers(cid, q="", d_from=None, d_to=None, base="", offset=0, sub="", src=""):
+    """Vouchers of the period; src 'app' = only those made in the Bahi app, 'tally' = only those made in Tally."""
     with conn() as c:
         f, t = period(c, cid, d_from, d_to)
         where, args = ["company_id=?", "date BETWEEN ? AND ?"], [cid, f, t]
@@ -1422,11 +1426,19 @@ def vouchers(cid, q="", d_from=None, d_to=None, base="", offset=0, sub=""):
             except ValueError:
                 pass
             where.append(cond + ")")
+        base_where, base_args = list(where), list(args)
+        app_n = c.execute(f"SELECT COUNT(*) n FROM voucher WHERE {' AND '.join(base_where)} AND COALESCE(narration,'') LIKE ?",
+                          base_args + [f"%{APP_MARK}%"]).fetchone()["n"]
+        all_n = c.execute(f"SELECT COUNT(*) n FROM voucher WHERE {' AND '.join(base_where)}", base_args).fetchone()["n"]
+        if src in ("app", "tally"):
+            where.append("COALESCE(narration,'') " + ("LIKE ?" if src == "app" else "NOT LIKE ?"))
+            args.append(f"%{APP_MARK}%")
         rows = _rows(c, f"""SELECT id, date, vtype, base, number, party, amount, narration, status FROM voucher
             WHERE {' AND '.join(where)} ORDER BY (number = ?) DESC, date DESC, id DESC LIMIT ? OFFSET ?""",
                      args + [q, PAGE, int(offset)])
         total = c.execute(f"SELECT COUNT(*) n FROM voucher WHERE {' AND '.join(where)}", args).fetchone()["n"]
-        return {"from": f, "to": t, "vouchers": rows, "types": type_tree(c, cid), "q": q, "total": total, "offset": int(offset)}
+        return {"from": f, "to": t, "vouchers": rows, "types": type_tree(c, cid), "q": q, "total": total, "offset": int(offset),
+                "counts": {"all": all_n, "app": app_n, "tally": all_n - app_n}, "src": src}
 
 
 def _is_tax(l):

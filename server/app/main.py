@@ -55,7 +55,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.38.0"
+APP_VERSION = "3.39.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -1440,7 +1440,7 @@ document.getElementById("a").addEventListener("change", function () {{
             return insights.compare(cid, q.get("mode", "month"), a if re.match(r"^\d{4}-\d{2}-\d{2}$", a) else None)
         if what == "entries":
             co = next((c for c in store.companies() if c["id"] == cid), None)
-            return ({"entries": entries.listing(co["name"], u) if co else []})
+            return ({"entries": entries.with_vouchers(cid, entries.listing(co["name"], u)) if co else []})
         if what == "dashboard":
             out = store.dashboard(cid, f, t)
         elif what == "ledgers":
@@ -1460,7 +1460,7 @@ document.getElementById("a").addEventListener("change", function () {{
         elif what == "outstanding":
             out = store.outstanding(cid, q.get("kind", "receivable"))
         elif what == "vouchers":
-            out = store.vouchers(cid, q.get("q", ""), f, t, q.get("type", ""), q.get("offset", 0), unquote(q.get("sub", "")))
+            out = store.vouchers(cid, q.get("q", ""), f, t, q.get("type", ""), q.get("offset", 0), unquote(q.get("sub", "")), q.get("src", ""))
         elif what == "daybook":
             out = store.daybook(cid, f, t, q.get("type", ""), q.get("offset", 0), unquote(q.get("sub", "")))
         elif what == "voucher" and arg:

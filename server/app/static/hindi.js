@@ -10,6 +10,7 @@ const HI = {
   "New entry": "नई एंट्री", "Entries": "एंट्री", "Sales target": "बिक्री लक्ष्य", "Change": "बदलें", "Set a monthly sales target": "मासिक बिक्री लक्ष्य रखें",
   "Send month-end statements": "महीने के अंत के स्टेटमेंट भेजें", "Nobody owes you money right now.": "अभी किसी पर आपका पैसा बकाया नहीं है।",
   "No vouchers synced yet.": "अभी तक कोई वाउचर सिंक नहीं हुआ।",
+  "My vouchers": "मेरे वाउचर", "From Tally": "Tally से", "Open the voucher": "वाउचर खोलें",
   // reports list
   "Entries from phone": "फ़ोन से एंट्री", "Receipts, payments and orders made in the app, and their status": "ऐप में बनी रसीद, भुगतान और ऑर्डर, और उनकी स्थिति",
   "Search and open any voucher": "कोई भी वाउचर खोजें और खोलें", "Day Book": "डे बुक", "Every voucher by date": "तारीख के हिसाब से हर वाउचर",

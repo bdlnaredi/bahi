@@ -280,6 +280,25 @@ def listing(company, user, limit=100):
         return [_row(r) for r in rows]
 
 
+def with_vouchers(cid, items):
+    """Each entry that's in Tally, with the voucher it became (once the Tally PC has synced it back): found by the
+    entry's number in the narration (Bahi #12), or, for older entries, by the phone mark, date, party and amount."""
+    with store.conn() as c:
+        for e in items:
+            e["voucher_id"] = None
+            if e["status"] != "done" or e["kind"] == "stockitem":
+                continue
+            d = e["data"]
+            r = c.execute("SELECT id FROM voucher WHERE company_id=? AND narration LIKE ? ORDER BY id DESC LIMIT 1",
+                          (cid, f"%Bahi #{e['id']})%")).fetchone()
+            if not r:
+                r = c.execute("""SELECT id FROM voucher WHERE company_id=? AND date=? AND party=? AND narration LIKE ?
+                    ORDER BY ABS(ABS(amount) - ?) LIMIT 1""", (cid, d.get("date"), d.get("party"), f"%{store.APP_MARK}%",
+                                                               abs(float(d.get("amount") or 0)))).fetchone()
+            e["voucher_id"] = r["id"] if r else None
+    return items
+
+
 def action(eid, what, user):
     e = get(eid)
     if not e:
@@ -347,7 +366,7 @@ def build_xml(e):
     co = escape(e["company"])
     vt = escape(d["vtype"])
     who = "owner" if e["by"] == "Owner" else e["by"]
-    nar = escape((d.get("narration") + " " if d.get("narration") else "") + f"(entered on phone by {who})")
+    nar = escape((d.get("narration") + " " if d.get("narration") else "") + f"(entered on phone by {who}, Bahi #{e['id']})")
     inv = e["kind"] in ("order", "sales", "purchase")
     head = (f'<VOUCHER VCHTYPE="{vt}" ACTION="Create" OBJVIEW="{"Invoice Voucher View" if inv else "Accounting Voucher View"}">'
             f'<DATE>{_d(d["date"])}</DATE><EFFECTIVEDATE>{_d(d["date"])}</EFFECTIVEDATE><VOUCHERTYPENAME>{vt}</VOUCHERTYPENAME>'

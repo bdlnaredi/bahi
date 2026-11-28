@@ -85,6 +85,11 @@ function excelBtn(what, params = {}) {
   return `<a class="btn" href="${u}" download>${XL}Excel</a>`;
 }
 function badge(st) { return st ? `<span class="badge">${st === "cancelled" ? "Cancelled" : "Optional"}</span>` : ""; }
+/* vouchers made in the Bahi app carry "(entered on phone by …, Bahi #12)" in their narration */
+const APP_RE = /\s*\(entered on phone by ([^,)]+)(?:, Bahi #\d+)?\)\s*/i;
+function appBy(v) { const m = APP_RE.exec((v && v.narration) || ""); return m ? (m[1] === "owner" ? "Owner" : m[1]) : null; }
+function appBadge(v) { const by = appBy(v); return by ? `<span class="badge appb" title="Made in the Bahi app by ${h(by)}">App</span>` : ""; }
+function cleanNarr(n) { return String(n || "").replace(APP_RE, " ").trim(); }
 function money(n, cls = "") { return `<span class="amt ${cls}">${nf2.format(n || 0)}</span>`; }
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function fdate(iso) { if (!iso) return ""; const [y, m, d] = iso.split("-"); return `${+d} ${MON[+m - 1]} ${y}`; }
@@ -528,7 +533,7 @@ function homeDraw(d, early) {
 }
 
 function vrow(v) {
-  return `<a class="row${v.status ? " void" : ""}" href="#/voucher/${v.id}"><div class="main"><div class="name">${h(v.party || v.vtype)}${badge(v.status)}</div>
+  return `<a class="row${v.status ? " void" : ""}" href="#/voucher/${v.id}"><div class="main"><div class="name">${h(v.party || v.vtype)}${badge(v.status)}${appBadge(v)}</div>
     <div class="meta">${fdate(v.date)}, ${h(v.vtype)} ${h(v.number)}</div></div><div class="end">${money(v.amount)}</div><span class="chev"></span></a>`;
 }
 
@@ -2212,8 +2217,9 @@ function voucherRows(rows, narr) {
   return rows.map((v) => {
     const head = v.date !== last ? `<div class="block-title" style="border-top:1px solid var(--rule)">${fdate(v.date)}</div>` : "";
     last = v.date;
-    return head + `<a class="row${v.status ? " void" : ""}" href="#/voucher/${v.id}"><div class="main"><div class="name">${h(v.party || v.vtype)}${badge(v.status)}</div>
-      <div class="meta">${h(v.vtype)} ${h(v.number)}${narr && v.narration ? `, ${h(v.narration.replace(/\s+/g, " ").slice(0, 60))}` : ""}</div></div>
+    const by = appBy(v), nt = cleanNarr(v.narration);
+    return head + `<a class="row${v.status ? " void" : ""}" href="#/voucher/${v.id}"><div class="main"><div class="name">${h(v.party || v.vtype)}${badge(v.status)}${appBadge(v)}</div>
+      <div class="meta">${h(v.vtype)} ${h(v.number)}${by ? `, made in the app by ${h(by)}` : ""}${narr && nt ? `, ${h(nt.replace(/\s+/g, " ").slice(0, 60))}` : ""}</div></div>
       <div class="end">${money(v.amount)}</div><span class="chev"></span></a>`;
   }).join("");
 }
@@ -2270,18 +2276,25 @@ let vSearchT;
 async function vVouchers() {
   setTitle(false);
   if (S.vq === undefined) S.vq = "";
-  const params = { q: S.vq, type: S.vtype || "", sub: S.vsub || "", ...periodParams() };
+  const params = { q: S.vq, type: S.vtype || "", sub: S.vsub || "", src: S.vsrc || "", ...periodParams() };
   const d = await api(cpath("vouchers", params));
   if (!$("#vsearch")) {
-    view.innerHTML = `<input class="search" id="vsearch" type="search" inputmode="search" placeholder="Party, voucher no., amount or narration" aria-label="Search vouchers" value="${h(S.vq)}">
+    view.innerHTML = `<div class="seg vsrc" role="tablist" id="vsrc"></div>
+      <input class="search" id="vsearch" type="search" inputmode="search" placeholder="Party, voucher no., amount or narration" aria-label="Search vouchers" value="${h(S.vq)}">
       <div id="vperiod"></div><div id="vtypes"></div><section class="page" id="vlist"></section><div class="actions" id="vxl" style="padding:0 0 12px"></div>`;
     $("#vsearch").oninput = (e) => { clearTimeout(vSearchT); vSearchT = setTimeout(() => { S.vq = e.target.value; vVouchers().catch(fail); }, 250); };
   }
+  const cn = d.counts || {};
+  $("#vsrc").innerHTML = [["", "All", cn.all], ["app", "My vouchers", cn.app], ["tally", "From Tally", cn.tally]].map(([k, lab, n]) =>
+    `<button role="tab" aria-selected="${(S.vsrc || "") === k}" data-src="${k}"><span>${lab}</span>${n !== undefined ? `<span class="cnt">${nf0.format(n)}</span>` : ""}</button>`).join("");
+  $("#vsrc").querySelectorAll("[data-src]").forEach((b) => b.onclick = () => { S.vsrc = b.dataset.src; vVouchers().catch(fail); });
   $("#vperiod").innerHTML = periodBar(d.from, d.to);
   $("#vtypes").innerHTML = typeChips(d.types, S.vtype || "", S.vsub || "");
   $("#vxl").innerHTML = excelBtn("vouchers", params);
   pagedVouchers($("#vlist"), "vouchers", params, d,
-    S.vq ? "No voucher matches that search in this period. Try All dates." : "No vouchers in this period.");
+    S.vq ? "No voucher matches that search in this period. Try All dates."
+      : S.vsrc === "app" ? "No vouchers made in the app in this period. Entries made in the app show here once the Tally PC has put them into Tally and synced."
+      : "No vouchers in this period.");
   wirePeriod(d.from, d.to);
   wireTypeChips($("#vtypes"), (t) => { S.vtype = t; S.vsub = ""; vVouchers().catch(fail); }, (st) => { S.vsub = st; vVouchers().catch(fail); });
 }
@@ -2297,6 +2310,7 @@ async function vVoucher(id) {
   const gstin = V.party_gstin || P?.gstin;
   view.innerHTML = `
     ${V.status ? `<p class="note warn" style="border:0;padding:0 4px 10px">This voucher is ${V.status === "cancelled" ? "cancelled" : "optional"} in Tally, so it doesn't count in balances, stock or reports.</p>` : ""}
+    ${appBy(V) ? `<p class="note" style="border:0;padding:0 4px 10px"><span class="badge appb" style="margin:0 6px 0 0">App</span>Made in the Bahi app by ${h(appBy(V))}, then put into Tally by the Tally PC.</p>` : ""}
     <section class="page vhead">
       <div class="vtype">${h(V.vtype)}${badge(V.status)}</div>
       <div class="vno">No. ${h(V.number)}</div>
@@ -3046,11 +3060,11 @@ async function vEntries() {
           <div class="meta">${fdate(x.date)}, by ${h(e.by)}${e.approved_by && e.approved_by !== e.by ? `, approved by ${h(e.approved_by)}` : ""}</div>
           <div class="meta">${detail}${x.narration ? `<br><i>${h(x.narration)}</i>` : ""}</div>
           ${x.photo ? `<a href="/api/photo/${x.photo}" target="_blank" rel="noopener"><img class="ethumb" src="/api/photo/${x.photo}" alt="Bill photo" loading="lazy"></a>` : ""}
-          <div class="meta"><span class="est ${cls}">${st}</span>${e.status === "done" && e.done ? ` ${ago(e.done)}` : ""}</div>
+          <div class="meta"><span class="est ${cls}">${st}</span>${e.status === "done" && e.done ? ` ${ago(e.done)}` : ""}${e.voucher_id ? ` · <a href="#/voucher/${e.voucher_id}">Open the voucher</a>` : e.status === "done" && e.kind !== "stockitem" ? (Date.now() / 1000 - (e.done || 0) < 3600 ? " · shows in My vouchers after the next sync" : " · its voucher isn't in the synced data (changed or deleted in Tally?)") : ""}</div>
           ${e.error ? `<div class="meta od">${h(e.error)}</div>` : ""}</div>
         <div class="end">${e.kind === "stockitem" ? "" : money(x.amount)}</div></div>${btn.length ? `<div class="actions" style="padding:0 14px 12px">${btn.join("")}</div>` : ""}</div>`;
     }).join("") || '<div class="empty">No entries made in the app yet.</div>'}</section>
-    <p class="note" style="border:0">Entries go into Tally the next time the Tally PC syncs (every 10 minutes while Tally is open), then show up in the app like any other voucher. Each has "entered on phone by …" in its narration.</p>`;
+    <p class="note" style="border:0">Once in Tally, each one is listed under <a href="#/vouchers" onclick="S.vsrc='app'">Vouchers → My vouchers</a>, marked <span class="badge appb" style="margin:0">App</span> wherever vouchers are listed. Entries go into Tally the next time the Tally PC syncs (every 10 minutes while Tally is open), then show up in the app like any other voucher. Each has "entered on phone by …" in its narration.</p>`;
   view.querySelectorAll("[data-act]").forEach((b) => b.onclick = async () => {
     if (b.dataset.act === "reject" && !confirm("Reject this entry? It won't go into Tally.")) return;
     b.disabled = true;

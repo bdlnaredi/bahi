@@ -775,3 +775,10 @@ details.addq > summary { list-style: none; cursor: pointer; padding: 14px 0; } d
   background: var(--paper); box-shadow: var(--shadow); color: var(--ink); text-decoration: none; font-weight: 500; font-size: .92rem; }
 .recent .rchip .rk { color: var(--ink-3); margin-right: 6px; }
 #fres .row b { font-weight: 700; color: var(--ink); }
+
+/* vouchers made in the Bahi app */
+.badge.appb { background: var(--accent-soft); color: var(--cover); }
+.seg.vsrc button { flex-direction: column; gap: 2px; padding: 8px 4px; line-height: 1.15; }
+.seg.vsrc button span:first-child { white-space: nowrap; }
+.seg.vsrc .cnt { background: none; padding: 0; font-weight: 600; color: var(--ink-3); }
+.seg.vsrc button[aria-selected="true"] .cnt { color: var(--cover); }

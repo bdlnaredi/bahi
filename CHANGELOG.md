@@ -2,6 +2,14 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.39.0 (28 November 2026)
+
+- **My vouchers:** vouchers made in the app are now told apart from the ones made in Tally.
+  - **Vouchers** has three tabs: **All**, **My vouchers** (made in the app) and **From Tally**, each with its count. The Excel download follows the tab.
+  - Every app-made voucher is marked **App** wherever vouchers are listed. The voucher itself says who made it in the app.
+  - In **Entries from phone**, an entry that's in Tally links straight to its voucher.
+  - New entries carry their entry number in the narration ("entered on phone by …, Bahi #12"), so each one is matched to its voucher exactly.
+
 ## 3.38.0 (18 November 2026)
 
 - **Search everything:** a magnifier at the top of every screen finds parties, items, vouchers (by number, party, amount or narration) and screens as you type, grouped, one tap to open.
