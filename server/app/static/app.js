@@ -2695,8 +2695,11 @@ async function vVouchers() {
   const bases = ["", ...VBASES.filter((b) => have.has(b) || b === S.vtype)];
   $("#vtabs").innerHTML = bases.map((b) => `<button role="tab" aria-selected="${(S.vtype || "") === b}" data-vt="${h(b)}">${b || "All"}</button>`).join("");
   const fyl = (() => { const f = mo.from.slice(2, 4), t = mo.to.slice(2, 4); return f === t ? mon2(mo.from.slice(0, 7)) : `FY ${f}-${t}`; })();
-  $("#vmonths").innerHTML = `<button class="mchip ${!S.vmonth ? "on" : ""}" data-vmo=""><div class="m">${S.period ? "Period" : fyl}</div><div class="v">${short(mo.v)}</div></button>` +
-    mo.months.map((m) => `<button class="mchip ${S.vmonth === m.m ? "on" : ""}" data-vmo="${m.m}"><div class="m">${mon2(m.m)}</div><div class="v">${short(m.v)}</div></button>`).join("");
+  // money only for one kind of voucher (Sales, Receipt…): under All, sales, receipts, payments and journals added
+  // together mean nothing, so the count of vouchers is shown instead
+  const mval = (m) => S.vtype ? short(m.v) : `${nf0.format(m.n)} vch`;
+  $("#vmonths").innerHTML = `<button class="mchip ${!S.vmonth ? "on" : ""}" data-vmo=""><div class="m">${S.period ? "Period" : fyl}</div><div class="v">${mval(mo)}</div></button>` +
+    mo.months.map((m) => `<button class="mchip ${S.vmonth === m.m ? "on" : ""}" data-vmo="${m.m}"><div class="m">${mon2(m.m)}</div><div class="v">${mval(m)}</div></button>`).join("");
   const fl = [["", "All"], ["app", "My vouchers"], ["tally", "From Tally"], ["irn", "Pending eInvoice"], ["ewb", "eWay"]];
   const cur = S.vsrc || S.vflt || "";
   $("#vflt").innerHTML = S.vmode === "l" ? "" : fl.map(([k, l]) => `<button class="chip ${cur === k ? "on" : ""}" data-vf="${k}">${l}${k === "app" && d.counts ? ` <span class="cnt">${d.counts.app}</span>` : ""}</button>`).join("");
@@ -2704,7 +2707,7 @@ async function vVouchers() {
     const tot = d.parties.reduce((a, p) => a + p.v, 0);
     $("#vsum").innerHTML = `<div class="vsum"><span>${d.parties.length} ledger${d.parties.length === 1 ? "" : "s"}</span><span>₹${nf0.format(tot)} in ${d.parties.reduce((a, p) => a + p.n, 0)} vouchers</span></div>`;
     $("#vlist").innerHTML = d.parties.map((p) => `<div class="lrow"><a class="main" href="#/ledger/${enc(p.party)}"><div class="nm">${h(p.party)}</div>
-        <div class="bal">₹${nf0.format(p.v)} <span class="meta" style="color:var(--ink-3);font-size:13px">· ${p.n} voucher${p.n === 1 ? "" : "s"}</span></div>
+        <div class="bal">${S.vtype ? `₹${nf0.format(p.v)} ` : ""}<span class="meta" style="color:var(--ink-3);font-size:13px">${S.vtype ? "· " : ""}${p.n} voucher${p.n === 1 ? "" : "s"}</span></div>
         ${p.closing !== null && Math.abs(p.closing) > 0.5 ? `<div class="bal" style="font-size:13.5px;color:var(--ink-3)">Balance ₹${nf0.format(Math.abs(p.closing))}<span class="dc ${p.closing > 0 ? "dr" : "cr"}">${p.closing > 0 ? "Dr" : "Cr"}</span></div>` : ""}</a>
         ${ledActs(p.party)}</div>`).join("") || '<div class="empty">No vouchers in this period.</div>';
     $("#vxl").innerHTML = "";
