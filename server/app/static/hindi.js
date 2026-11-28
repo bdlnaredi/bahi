@@ -64,6 +64,12 @@ const HI = {
   "Language": "भाषा", "Change your password": "अपना पासवर्ड बदलें", "Change password": "पासवर्ड बदलें", "Current password": "मौजूदा पासवर्ड",
   "New password": "नया पासवर्ड", "New password again": "नया पासवर्ड दोबारा", "App lock": "ऐप लॉक", "Home-screen widget": "होम-स्क्रीन विजेट",
   "Payment notifications": "भुगतान सूचनाएँ", "What's new": "नया क्या है",
+  // new look (Livekeeping style)
+  "Collect": "वसूली", "Summary": "सारांश", "View more": "और देखें", "View less": "कम देखें", "Explore": "देखें", "Favourites": "पसंदीदा",
+  "Recent active": "हाल में सक्रिय", "In stock": "स्टॉक में", "Low stock": "कम स्टॉक", "No stock": "स्टॉक नहीं", "Negative": "माइनस",
+  "Avg buy": "औसत खरीद", "Sold value": "बिक्री मूल्य", "Remind": "याद दिलाएँ", "Overdue": "अतिदेय", "Not due yet": "अभी देय नहीं",
+  "No due date": "देय तिथि नहीं", "Groups": "ग्रुप", "Godown": "गोदाम", "List": "सूची", "Bills": "बिल", "Follow-up": "फॉलो-अप",
+  "Create": "बनाएँ", "Pending eInvoice": "बाकी ई-इनवॉइस", "Low stock alert": "कम स्टॉक अलर्ट", "Scan": "स्कैन", "Receivables": "मिलना है", "Payables": "देना है",
 };
 const HI_ATTR = { "Search items": "आइटम खोजें", "Find an item": "आइटम खोजें", "Search": "खोजें", "Search ledgers": "लेजर खोजें", "Search vouchers": "वाउचर खोजें" };
 

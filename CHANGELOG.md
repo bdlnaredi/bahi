@@ -2,6 +2,15 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.40.0 (28 November 2026)
+
+- **A new, cleaner look** in the style of Livekeeping: white pages, green highlights, the Poppins font, and a **Create Entries** button on the main screens. The bottom bar is now **Home, Vouchers, Collect, Ledgers, Items, Reports**.
+- **Home:** a row of tiles at the top (eWay, eInvoice with a count of bills still waiting, My vouchers, GST, Cheques, Bank reco), then a **Summary** of Sales, Receivables, Purchase, Payable and Receipt for the period you pick (**View more** adds Payment, Expenses, Cash, Bank and Stock), shortcuts to new entries and reports, and bills still waiting for an e-invoice or e-way bill. A red bar warns when the Tally PC hasn't synced for a day.
+- **Vouchers:** tabs for each voucher type, a row of months with each month's total, and filters for **My vouchers**, **From Tally**, **Pending eInvoice** and **eWay**. Every voucher has WhatsApp and PDF buttons. **Ledgers** shows the same vouchers party by party.
+- **Collect** (was Dues): Receivables and Payables by party or by bill, filtered by age (0-30, 30-60, over 60 days, with totals) and sorted by amount, oldest or name. Each party has **Remind**, WhatsApp, statement PDF and ledger buttons; **Bulk reminders** at the bottom.
+- **Ledgers:** chips for All, Recent active, **Favourites** (tap ☆, kept on each phone), Sundry Debtors, Sundry Creditors, Banks and Cash, with the group's total at the top; sort by name or balance; WhatsApp and PDF on every row.
+- **Items** (was Stock): **List** shows each item's HSN, average buying price, value sold and quantity in hand, with chips for In stock, Low, No stock and Negative. Tap the **bell** to set a low-stock alert. **Summary** shows opening, purchases, sales and closing; **Groups** shows each stock group's value; **Godown** opens stock by godown.
+
 ## 3.39.0 (28 November 2026)
 
 - **My vouchers:** vouchers made in the app are now told apart from the ones made in Tally.

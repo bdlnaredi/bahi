@@ -25,7 +25,7 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -47,12 +47,13 @@
 </header>
 <div id="offline" class="offline" hidden>No connection to the server. Showing the copy saved on this phone.</div>
 <main id="view" tabindex="-1"></main>
+<button id="fab" class="fab" type="button" hidden><span class="plus">+</span><span><span class="t1">Create</span><br><span class="t2">Entries</span></span></button>
 <nav id="tabs" aria-label="Sections">
   <a href="#/" data-tab="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home</a>
-  <a href="#/sales" data-tab="sales"><svg viewBox="0 0 24 24"><path d="M4 20h16 M7 16v-5 M12 16V7 M17 16v-8 M5 9l5-4 4 3 5-4"/></svg>Sales</a>
-  <a href="#/parties" data-tab="parties"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z M9 9h7 M9 13h7 M9 17h4"/></svg>Ledgers</a>
   <a href="#/vouchers" data-tab="vouchers"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6 M9 16h3"/></svg>Vouchers</a>
-  <a href="#/dues" data-tab="dues"><svg viewBox="0 0 24 24"><path d="M12 3v18 M16 7.5c0-1.9-1.8-3-4-3s-4 1.1-4 3 1.8 2.6 4 3 4 1.2 4 3.2-1.8 3.3-4 3.3-4-1.2-4-3"/></svg>Dues</a>
+  <a href="#/dues" data-tab="dues"><svg viewBox="0 0 24 24"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M4 7l11-3v3 M15 13h5"/></svg>Collect</a>
+  <a href="#/parties" data-tab="parties"><svg viewBox="0 0 24 24"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5 M16 4.5a3.5 3.5 0 0 1 0 6.5 M18 14.8c1.8.7 3 2.5 3 5.2"/></svg>Ledgers</a>
+  <a href="#/stock" data-tab="stock"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8"/></svg>Items</a>
   <a href="#/reports" data-tab="reports"><svg viewBox="0 0 24 24"><path d="M5 20V10 M10 20V4 M15 20v-7 M20 20V8"/></svg>Reports</a>
   <div class="wide-only navhead">Reports</div>
   <a class="wide-only" href="#/bs" data-route="bs" data-need="accounts"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z M12 5v14 M6 9h4 M14 9h4 M6 13h4 M14 13h4"/></svg>Balance Sheet</a>

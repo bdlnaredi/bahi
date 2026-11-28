@@ -55,7 +55,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.39.0"
+APP_VERSION = "3.40.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -291,7 +291,7 @@ class Handler(BaseHTTPRequestHandler):
         if not co or not users.can_company(u, co["name"]):
             return False
         need = {"dashboard": "accounts", "daily": "sales", "group": "accounts", "stock": "stock", "stock_item": "stock", "godowns": "stock",
-                "outstanding": "dues", "collections": "dues", "followup": "dues", "vouchers": "vouchers", "daybook": "vouchers",
+                "outstanding": "dues", "collections": "dues", "followup": "dues", "vouchers": "vouchers", "daybook": "vouchers", "vmonths": "vouchers", "vparties": "vouchers",
                 "pl": "accounts", "bs": "accounts", "cashbank": "accounts", "a_parties": "accounts",
                 "a_items": "accounts", "a_years": "accounts", "a_slow": "accounts", "brs": "accounts", "voucher_ids": "vouchers",
                 "duedates": "dues", "reminders": "dues", "compare": "accounts",
@@ -1460,7 +1460,21 @@ document.getElementById("a").addEventListener("change", function () {{
         elif what == "outstanding":
             out = store.outstanding(cid, q.get("kind", "receivable"))
         elif what == "vouchers":
-            out = store.vouchers(cid, q.get("q", ""), f, t, q.get("type", ""), q.get("offset", 0), unquote(q.get("sub", "")), q.get("src", ""))
+            ids = None
+            if q.get("flt") == "irn":          # sales still waiting for an e-invoice
+                with store.conn() as c_:
+                    ff, tt = store.period(c_, cid, f, t)
+                ids, m = [], ff[:7]
+                while m <= tt[:7] and m <= time.strftime("%Y-%m"):
+                    ids += [r["id"] for r in gstr.einvoice_status(cid, m)["need_irn"]]
+                    y, mo = int(m[:4]), int(m[5:]) + 1
+                    m = f"{y + (mo > 12)}-{(mo - 1) % 12 + 1:02d}"
+            out = store.vouchers(cid, q.get("q", ""), f, t, q.get("type", ""), q.get("offset", 0), unquote(q.get("sub", "")), q.get("src", ""),
+                                 ids, q.get("flt", ""))
+        elif what == "vmonths":
+            out = store.voucher_months(cid, q.get("type", ""), f, t)
+        elif what == "vparties":
+            out = store.voucher_parties(cid, q.get("type", ""), f, t, q.get("q", ""))
         elif what == "daybook":
             out = store.daybook(cid, f, t, q.get("type", ""), q.get("offset", 0), unquote(q.get("sub", "")))
         elif what == "voucher" and arg:

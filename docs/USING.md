@@ -15,6 +15,7 @@ The bar at the bottom has six sections: **Home, Sales, Ledgers, Vouchers, Dues a
 - The app always opens in the **light** theme, whatever your phone's dark-mode setting. To use dark, tap **Switch light/dark** at the bottom of **Reports**.
 - Amounts marked **Dr** are red and **Cr** are green. In **bank and cash accounts** the colours swap: money in (Dr) is green, and money out or an overdraft (Cr) is red.
 - The few figures that matter most (what you'll receive, what you owe, a ledger's balance) sit on bold coloured cards: green when money comes to you, red when you owe it.
+- The bottom bar has **Home, Vouchers, Collect, Ledgers, Items, Reports**. The green **Create Entries** button on the main screens opens every kind of entry you're allowed to make.
 - On a **phone** the sections are tabs along the bottom. Even if Chrome's *Desktop site* is switched on, Bahi shows its phone layout.
 - On a **computer** the sections, and the main reports, are in a menu down the left. Home shows its cards in two columns.
 
@@ -32,11 +33,11 @@ The home screen also shows the figures from your last visit at once, and the fre
 
 <img src="images/home.png" width="260" align="right" alt="Home screen">
 
-- **New entry** opens a sheet with every kind of entry you're allowed to make (sales invoice, purchase, receipt, payment, journal, contra, sales order, stock item). **Entries** lists the ones already made.
-- **You will receive / You owe:** total of Sundry Debtors and Sundry Creditors. Tap either to open Dues.
-- **Cash, Bank, Stock:** current balances. Tap to see the ledgers behind them.
-- **Sales:** sales this financial year, this month, and purchases, with a bar for each month. Tap a bar to see the exact figure.
-- **Bank balances**, **Biggest dues** and **Latest entries:** tap any row to open it.
+- **Tiles at the top:** eWay, eInvoice (the red number is bills still waiting), My vouchers, GST, Cheques and Bank reco.
+- **Summary:** Sales, Receivables, Purchase, Payable and Receipt for the period you pick. **View more** adds Payment, Expenses, Cash, Bank and Stock. **Collect** next to Receivables opens the dues.
+- **Explore:** shortcuts to make a new entry, and to the reports.
+- **Sales** chart, **Pending** e-invoices and e-way bills, and **Latest entries:** tap any row to open it.
+- A red bar at the top warns when the Tally PC hasn't synced for a day or more.
 
 <br clear="right">
 
@@ -56,7 +57,7 @@ The home screen also shows the figures from your last visit at once, and the fre
 
 <img src="images/ledgers.png" width="230" align="right" alt="Ledger list">
 
-Type in the search box to find any ledger. The chips below the search box jump straight to **Debtors**, **Creditors**, **Banks** or **All groups**. **Sort** the list by name, by balance (largest first) or by most recent activity. The app remembers your choice.
+Type in the search box to find any ledger. The chips below it show **All**, **Recent active** (an entry in the last 30 days), **Favourites**, **Sundry Debtors**, **Sundry Creditors**, **Banks** and **Cash**, each with a count; **All groups** opens the group list. The top shows the total of the chosen group. Tap **☆** on a ledger to make it a favourite (kept on each phone). Sort by **Name** or **Balance**. Every row has WhatsApp (share the statement), PDF and ledger buttons.
 
 <br clear="right">
 
@@ -82,7 +83,8 @@ The closing balance always matches Tally, because running balances are worked ba
 <img src="images/vouchers.png" width="260" align="right" alt="Voucher search">
 
 - **Search** by party name, voucher number (e.g. `S/279`), exact amount (e.g. `66080`) or a word from the narration.
-- Filter by **voucher type** (Sales, Receipt, Payment and so on) and **period**. Use **All dates** to search everything synced.
+- Filter by **voucher type** with the tabs (Sales, Receipt, Payment and so on) and by month with the month row, which shows each month's total. The chips below show **My vouchers** (made in the app), **From Tally**, **Pending eInvoice** and **eWay** bills.
+- Every voucher has **WhatsApp** and **PDF** buttons. Switch to **Ledgers** at the top to see the vouchers totalled party by party. Use **All dates** to search everything synced.
 - The count at the top shows how many vouchers matched. **Load more** at the bottom shows the next 200.
 - **Cancelled** and **optional** vouchers are listed too, with a grey label and the amount struck through. They are never added into balances, totals or reports, just as in Tally.
 - **Excel** at the bottom downloads the vouchers that matched, as a file Excel or Google Sheets opens.
@@ -117,27 +119,27 @@ A voucher shows:
 <tr><td>Sales, purchases, credit and debit notes: <b>Tax Invoice</b> with HSN, GST, amount in words, HSN tax summary, bank details and signatory</td>
 <td>Receipts, payments, contra and journals: <b>Voucher</b> with Account, Through, bills settled and amount in words</td></tr></table>
 
-## Dues
+## Collect (dues)
 
 <table><tr>
 <td><img src="images/dues.png" width="260" alt="Dues summary"></td>
 <td><img src="images/dues-bills.png" width="260" alt="Bills of one party"></td>
 </tr></table>
 
-- Switch between **To receive** and **To pay**.
-- The top shows the total, how much is **overdue**, and a bar splitting dues by age: 0-30, 31-60, 61-90 and over 90 days from the bill date.
-- Each party shows its balance, overdue amount and oldest bill. **Tap a party** to see each pending bill with its date, due date and days overdue.
-- **Tap a bill** to open the invoice. **Remind** sends a WhatsApp message listing the overdue bills.
+- Switch between **Receivables** and **Payables**, and between **Ledgers** (party by party) and **Bills** (each pending bill).
+- The chips filter by age from the bill date (0-30, 30-60, over 60 days, with totals); the first chip sorts by amount, oldest or name. In Bills, filter by **Overdue**, **Not due yet** or **No due date**.
+- Each party shows its balance, credit days, overdue amount and how much is 30-60 and over 60 days old. **Remind** sends a WhatsApp message listing the overdue bills; the other buttons share or download the statement and open the ledger. **Bulk reminders** at the bottom reminds many parties at once.
 
 Bills come from Tally's own *Bills Receivable / Bills Payable* when available. Otherwise they're worked out from the bill references in your vouchers. Any amount not linked to a bill shows as *On account*.
 
-## Stock
+## Items (stock)
 
-Pick a period at the top. For each item you see:
+Pick a period at the top.
 
-- **Opening:** the quantity at the start of the period, and its value.
-- **In / Out:** what came in (green) and went out (red) during the period.
-- **Closing:** the quantity at the end of the period, and its value.
+- **List:** each item's closing value, HSN, average buying price, value sold in the period, and quantity in hand (red when negative, amber when below its minimum). The chips show **In stock**, **Low stock**, **No stock** and **Negative**. Tap the **bell** to set the quantity below which you're told on Telegram.
+- **Summary:** opening stock, purchases, sales and closing stock, and how many items are in stock, low, out or negative (tap one to see them).
+- **Groups:** each stock group's value and sales; tap one to list its items.
+- **Godown:** stock by godown (below).
 
 Stock is the **total of all your godowns**, as in Tally's own item balance: a godown showing negative because a transfer was entered late simply nets off against the others. A transfer between godowns doesn't count as stock in or out, and an invoice made against a delivery note doesn't take the stock off a second time. On an item's page these show as *moved between godowns* and *counted on the delivery note*.
 
@@ -145,7 +147,7 @@ Opening and closing stock, quantity and value, are **Tally's own figures** for w
 
 ### Stock by godown
 
-**Stock → Stock by godown** lists each godown with the value it holds; tap one to see its items. An item's page also shows **In each godown now**. Each godown's figure is the item's opening in that godown (from Tally) plus every voucher Bahi has that moved stock in or out of it, so a late transfer can make one godown negative for a while; it's shown in red rather than hidden. The total of all godowns is always Tally's own closing. Stock Bahi can't place in a godown (for example from vouchers older than your sync start date) shows as *Not split by godown*. Godown details arrive with the first full sync after the update.
+**Items → Godown** lists each godown with the value it holds; tap one to see its items. An item's page also shows **In each godown now**. Each godown's figure is the item's opening in that godown (from Tally) plus every voucher Bahi has that moved stock in or out of it, so a late transfer can make one godown negative for a while; it's shown in red rather than hidden. The total of all godowns is always Tally's own closing. Stock Bahi can't place in a godown (for example from vouchers older than your sync start date) shows as *Not split by godown*. Godown details arrive with the first full sync after the update.
 
 ## Reports
 

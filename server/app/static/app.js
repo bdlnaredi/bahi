@@ -13,7 +13,7 @@ const canLedgers = () => can("ledgers") || can("parties");
 const ENTRY = { sales: ["Sales invoice", "e_sales"], purchase: ["Purchase", "e_purchase"], receipt: ["Receipt", "e_receipt"], payment: ["Payment", "e_payment"], journal: ["Journal", "e_journal"], contra: ["Contra", "e_contra"], order: ["Sales order", "e_order"], stockitem: ["Stock item", "e_item"] };
 const entryKinds = () => Object.keys(ENTRY).filter((k) => can(ENTRY[k][1]));
 function applyTabs() {
-  const show = { home: true, sales: can("sales"), parties: canLedgers(), vouchers: can("vouchers"), dues: can("dues"), reports: true };
+  const show = { home: true, sales: can("sales"), parties: canLedgers(), vouchers: can("vouchers"), dues: can("dues"), stock: can("stock"), reports: true };
   document.querySelectorAll("#tabs a[data-tab]").forEach((a) => a.hidden = !show[a.dataset.tab]);
   document.querySelectorAll("#tabs a[data-need]").forEach((a) => a.hidden = !a.dataset.need.split(" ").some((p) => p === "owner" ? S.me.owner : can(p)));
 }
@@ -29,13 +29,16 @@ function entryBar() {
 }
 function wireEntryBar() {
   const b = $("#newentry");
-  if (b) b.onclick = () => {
+  if (b) b.onclick = openEntryChooser;
+}
+function openEntryChooser() {
+  {
     const dlg = $("#sheet");
     dlg.innerHTML = `<h3>New entry</h3><div class="kinds">${entryKinds().map((k) => `<a href="#/new/${k}"><span class="ki"><svg viewBox="0 0 24 24"><path d="${EICON[k] || "M12 5v14 M5 12h14"}"/></svg></span>${ENTRY[k][0]}</a>`).join("")}</div>
       <div class="actions" style="justify-content:flex-end"><button class="btn" value="close" formmethod="dialog" onclick="this.closest('dialog').close()">Close</button></div>`;
     dlg.querySelectorAll(".kinds a").forEach((a) => a.addEventListener("click", () => dlg.close()));
     dlg.showModal();
-  };
+  }
 }
 /* a sheet of extra actions behind a "More" button */
 function moreSheet(title, items) {
@@ -327,6 +330,31 @@ const ICON = {
   xl: '<svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z M14 3v5h5 M8 12l5 6 M13 12l-5 6"/></svg>',
 };
 
+/* the small round actions on list rows, as in Livekeeping: WhatsApp (green), PDF (red), statement */
+const RICON = {
+  wa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3.5 20.5l1.4-4.2A8.6 8.6 0 1 1 8 19.3z"/><path d="M8.8 8.3c.2-.6.6-.8 1-.8h.5l1 2.3-.8 1c.6 1.3 1.6 2.3 2.9 2.9l1-.8 2.3 1v.5c0 .4-.2.8-.8 1-2.6 1-7.9-4.3-7.1-7.1z" fill="currentColor" stroke="none"/></svg>',
+  pdf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 2.8h8.5L19 7.3v13.9H6z M14.3 2.8v4.6H19"/><text x="12.5" y="17.6" text-anchor="middle" font-size="5.6" font-weight="700" font-family="Arial, sans-serif" fill="currentColor" stroke="none">PDF</text></svg>',
+  stmt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h9l3 3v15H7z M4 6h3 M4 10h3 M4 14h3 M4 18h3 M13 12l4-4 1.5 1.5-4 4H13z"/></svg>',
+  dots: '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="19" r="1.9" fill="currentColor"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4z M10 21h4 M19 3v4 M17 5h4"/></svg>',
+};
+function vActs(v) {
+  return `<span class="rowacts"><button class="ra wa" data-vshare="${v.id}" data-party="${h(v.party || "")}" data-name="${h(`${v.vtype} ${v.number}`)}" aria-label="Share on WhatsApp">${RICON.wa}</button>
+    <a class="ra pdf" href="/api/c/${S.cid}/voucher_pdf/${v.id}" target="_blank" rel="noopener" aria-label="PDF">${RICON.pdf}</a></span>`;
+}
+function ledActs(name, extra = "") {
+  const url = cpath("ledger_pdf", { name, ...ledgerParams() });
+  return `<span class="rowacts"><button class="ra wa" data-lshare="${h(name)}" aria-label="Share statement on WhatsApp">${RICON.wa}</button>
+    <a class="ra pdf" href="${url}" target="_blank" rel="noopener" aria-label="Statement PDF">${RICON.pdf}</a>
+    <a class="ra" href="#/ledger/${enc(name)}" aria-label="Open ledger">${RICON.stmt}</a>${extra}</span>`;
+}
+document.addEventListener("click", (ev) => {
+  const v = ev.target.closest && ev.target.closest("[data-vshare]");
+  if (v) { ev.preventDefault(); sharePdf(`/api/c/${S.cid}/voucher_pdf/${v.dataset.vshare}`, v.dataset.name, v.dataset.party || null); return; }
+  const l = ev.target.closest && ev.target.closest("[data-lshare]");
+  if (l) { ev.preventDefault(); const n = l.dataset.lshare; sharePdf(cpath("ledger_pdf", { name: n, ...ledgerParams() }), `${n} statement`, n, true); }
+});
+
 const PERIODS = [
   ["year", "This year"], ["month", "This month"], ["last", "Last month"], ["quarter", "This quarter"], ["all", "All dates"], ["custom", "Custom"],
 ];
@@ -371,7 +399,7 @@ function loading() { view.innerHTML = '<div class="skeleton"></div><div class="s
 function setTitle(back) {
   $("#back").hidden = !back;
   const tab = (location.hash.split("/")[1] || "home").split("?")[0];
-  const map = { "": "home", whatsnew: "reports", gstr: "reports", compare: "reports", reorder: "reports", profit: "reports", quotes: "reports", quote: "reports", duedates: "dues", reminders: "dues", ledger: "parties", group: "parties", item: "reports", daybook: "reports", voucher: "vouchers", pl: "reports", gst: "reports", check: "reports", settings: "reports", analysis: "reports", bs: "reports", cashbook: "reports", collect: "dues", entries: "reports", new: "home", day: "sales", stock: "reports", groups: "reports", godowns: "reports", brs: "reports" };
+  const map = { "": "home", whatsnew: "reports", gstr: "reports", compare: "reports", reorder: "reports", profit: "reports", quotes: "reports", quote: "reports", duedates: "dues", reminders: "dues", ledger: "parties", group: "parties", item: "stock", daybook: "reports", voucher: "vouchers", pl: "reports", gst: "reports", check: "reports", settings: "reports", analysis: "reports", bs: "reports", cashbook: "reports", collect: "dues", entries: "reports", new: "home", day: "reports", sales: "reports", stock: "stock", groups: "reports", godowns: "stock", brs: "reports", count: "stock", reorder: "stock" };
   const on = map[tab] || tab;
   document.querySelectorAll("#tabs a[data-tab]").forEach((a) => a.classList.toggle("on", a.dataset.tab === on));
   document.querySelectorAll("#tabs a[data-route]").forEach((a) => a.classList.toggle("on", a.dataset.route === tab));
@@ -470,21 +498,85 @@ async function vHome() {
   homeDraw(d, false);
 }
 
+const QICON = {
+  eway: "M3 7h11v9H3z M14 10h4l3 3v3h-7 M7 19a1.8 1.8 0 1 0 0-.1 M17 19a1.8 1.8 0 1 0 0-.1",
+  einv: "M7 3h7l4 4v14H7z M14 3v4h4 M10 12h5 M10 16h5",
+  mine: "M6 3h12v18l-3-2-3 2-3-2-3 2z M9 9l2 2 4-4",
+  gst: "M4 5h16v4H4z M6 9v10h12V9 M10 13h4",
+  cheque: "M3 7h18v10H3z M6 11h7 M6 14h4 M16 13l2 2",
+  brs: "M4 10h16 M6 10v7 M10 10v7 M14 10v7 M18 10v7 M3 20h18 M12 3l9 5H3z",
+};
+const XICON = { sales: "M7 3h10v18l-2.5-1.5L12 21l-2.5-1.5L7 21z M10 8h4 M10 12h4 M9.5 15.5h5",
+  receipt: "M12 4v12 M7 11l5 5 5-5 M5 20h14", payment: "M12 20V8 M7 13l5-5 5 5 M5 4h14", quote: "M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M9 8h6 M9 12h6 M9 16h3",
+  journal: "M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z M9 3v18 M12 8h3 M12 12h3", order: "M8 3h8v3H8z M6 5h12v16H6z M9 11h6 M9 15h4",
+  purchase: "M4 6h16l-2 9H6z M6 6L5 3H2 M8 20a1 1 0 1 0 0-.1 M17 20a1 1 0 1 0 0-.1", contra: "M7 7h12l-3-3 M17 17H5l3 3",
+  stockitem: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8" };
+function qtile(href, icon, label, n, attrs = "") {
+  return `<a class="qtile" href="${href}" ${attrs}>${n ? `<span class="nb">${n > 99 ? "99+" : n}</span>` : ""}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${QICON[icon]}"/></svg>${label}</a>`;
+}
+function syncAge(co) {
+  const t = Math.max(co.last_sync || 0, co.last_seen || 0);
+  return t ? Math.floor((Date.now() / 1000 - t) / 86400) : null;
+}
+
+/* home: sales of this month and last still waiting for an e-invoice or an e-way bill (made in Tally, not here) */
+async function homePending() {
+  const now = new Date(), m1 = now.toISOString().slice(0, 7);
+  const p = new Date(now.getFullYear(), now.getMonth() - 1, 15).toISOString().slice(0, 7);
+  let a, b;
+  try { [a, b] = await Promise.all([api(cpath("einvoice", { month: m1 })), api(cpath("einvoice", { month: p }))]); } catch (e) { return; }
+  const irn = [...a.need_irn, ...b.need_irn].sort((x, y) => y.date.localeCompare(x.date));
+  const ewb = [...a.need_ewb, ...b.need_ewb].sort((x, y) => y.date.localeCompare(x.date));
+  const badge = (id, n) => { const t = $(id); if (t && n) t.insertAdjacentHTML("afterbegin", `<span class="nb">${n > 99 ? "99+" : n}</span>`); };
+  badge("#qirn", irn.length); badge("#qewb", ewb.length);
+  const el = $("#pend");
+  if (!el || (!irn.length && !ewb.length)) return;
+  let tab = irn.length ? "irn" : "ewb";
+  const draw = () => {
+    const list = tab === "irn" ? irn : ewb;
+    el.innerHTML = `<div class="pendtabs" role="tablist"><button role="tab" data-pt="irn" aria-selected="${tab === "irn"}">Pending eInvoices${irn.length ? ` (${irn.length})` : ""}</button>
+      <button role="tab" data-pt="ewb" aria-selected="${tab === "ewb"}">Pending eWay${ewb.length ? ` (${ewb.length})` : ""}</button></div>
+      ${list.slice(0, 20).map((r) => `<a class="row" href="#/voucher/${r.id}"><div class="main"><div class="meta">${fdate(r.date)}&nbsp; ${h(r.number)}</div>
+        <div class="name">${h(r.party || r.vtype)}</div><div class="meta">${rupees(r.value)}</div></div><span class="btn" style="min-height:34px;padding:4px 12px">Open</span></a>`).join("") || '<div class="empty">None pending.</div>'}
+      ${list.length > 20 ? `<a class="row" href="#/einvoice"><div class="main name" style="color:var(--lk-green-ink)">See all ${list.length}</div></a>` : ""}
+      <p class="hint" style="margin:0;padding:6px 16px 12px">Generate them in Tally; they leave this list after the next sync.</p>`;
+    el.querySelectorAll("[data-pt]").forEach((x) => x.onclick = () => { tab = x.dataset.pt; draw(); });
+  };
+  el.hidden = false;
+  draw();
+}
+
 function homeDraw(d, early) {
   const thisMonth = new Date().toISOString().slice(0, 7);
   const scroll = window.scrollY;
-  view.innerHTML = `${updatedCard()}<div id="remhome"></div><div id="stmthome"></div>${entryBar()}<div id="tgthome"></div>
-  <section class="herocards">
-    <a class="bold in" href="#/dues/receivable"><div class="label">You will receive</div><div class="big">${short(d.receivable)}</div><div class="go">See dues</div></a>
-    <a class="bold out" href="#/dues/payable"><div class="label">You owe</div><div class="big">${short(d.payable)}</div><div class="go">See dues</div></a>
+  const days = syncAge(d.company);
+  const srow = (label, v, href, extra = "") => `<a class="srow" href="${href}"><span class="l">${label}</span>${extra}<span class="v">₹${nf0.format(Math.abs(v || 0))}</span></a>`;
+  const ex = [["sales", "Sales bill", "#/new/sales"], ["receipt", "Receipt", "#/new/receipt"], ["quote", "Quotation", "#/quote/new"], ["payment", "Payment", "#/new/payment"],
+    ["journal", "Journal", "#/new/journal"], ["order", "Sales order", "#/new/order"], ["purchase", "Purchase", "#/new/purchase"], ["contra", "Contra", "#/new/contra"]]
+    .filter(([k]) => k === "quote" ? can("sales") || S.me.owner : entryKinds().includes(k));
+  const reps = [["#/daybook", "Day Book"], ["#/parties", "Ledger report"], ["#/analysis", "Top customers"], ["#/pl", "Profit & Loss"], ["#/vouchers", "My vouchers", "app"],
+    ["#/bs", "Balance Sheet"], ["#/lost", "Inactive customers"], ["#/cashbook", "Cash and bank"], ["#/sales", "Sales by day"]];
+  view.innerHTML = `${days !== null && days >= 1 ? `<div class="warnbar"><span>⚠️</span><span style="flex:1">Sync pending since ${days} day${days === 1 ? "" : "s"}</span><a class="btn" style="min-height:34px;padding:4px 12px" href="#/check">Check</a></div>` : ""}
+  <div class="qtiles">${qtile("#/einvoice", "eway", "eWay", 0, 'id="qewb"')}${qtile("#/einvoice", "einv", "eInvoice", 0, 'id="qirn"')}
+    ${qtile("#/vouchers", "mine", "My Vouchers", 0, 'data-mine="1"')}${qtile("#/gstr3b", "gst", "GST")}${qtile("#/cheques", "cheque", "Cheques")}${qtile("#/brs", "brs", "Bank reco")}</div>
+  ${updatedCard()}<div id="remhome"></div><div id="stmthome"></div><div id="tgthome"></div>
+  <section class="page summary">
+    <div class="block-title">Summary</div>
+    <div style="padding:0 16px 6px">${periodBar(d.from, d.to)}</div>
+    ${srow("Sales", d.sales, "#/sales")}
+    ${srow("Receivables", d.receivable, "#/dues/receivable", can("dues") ? '<span class="collectbtn">Collect</span>' : "")}
+    ${srow("Purchase", d.purchase, "#/daybook")}
+    ${srow("Payable", d.payable, "#/dues/payable")}
+    ${srow("Receipt", d.receipts, "#/daybook")}
+    <div id="smore" hidden>${srow("Payment", d.payments, "#/daybook")}${srow("Expenses", d.expenses, "#/pl")}${srow("Cash", d.cash, `#/group/${enc("Cash-in-Hand")}`)}
+      ${srow("Bank", d.bank_total, `#/group/${enc("Bank Accounts")}`)}${srow("Stock", d.stock_value, "#/stock")}</div>
+    <button class="more" id="smorebtn">View more ⌄</button>
   </section>
-  <section class="minis">
-    <a href="#/group/${enc("Cash-in-Hand")}"><div class="label">Cash</div><div class="val">${short(d.cash)}</div></a>
-    <a href="#/group/${enc("Bank Accounts")}"><div class="label">Bank</div><div class="val ${d.bank_total < -0.5 ? "neg" : ""}">${short(d.bank_total)}</div></a>
-    <a href="#/stock"><div class="label">Stock</div><div class="val">${short(d.stock_value)}</div></a>
-  </section>
+  ${ex.length ? `<section class="page"><div class="block-title">Explore <a href="#/entries">My entries</a></div>
+    <div class="explore">${ex.map(([k, l, href]) => `<a href="${href}"><svg viewBox="0 0 24 24"><path d="${XICON[k]}"/></svg>${l}</a>`).join("")}</div></section>` : ""}
+  <section class="page"><div class="block-title">Reports <a href="#/reports">View all</a></div>
+    <div class="rchipgrid">${reps.map(([href, l, mine]) => `<a href="${href}" ${mine ? 'data-mine="1"' : ""}>${l}</a>`).join("")}</div></section>
   ${recentChips()}
-
   <section class="page">
     <div class="block-title">Sales <a href="#/sales">Sales by day</a></div>
     <div class="sales-head">
@@ -494,22 +586,16 @@ function homeDraw(d, early) {
     </div>
     <div class="chart" id="chart"></div>
   </section>
-
-  ${d.banks.length > 1 ? `<section class="page flip"><div class="block-title">Bank balances</div>
-    ${d.banks.map((b) => `<a class="row" href="#/ledger/${enc(b.name)}"><div class="main name">${h(b.name)}</div><div class="end">${drcr(b.closing)}</div><span class="chev"></span></a>`).join("")}
-  </section>` : ""}
-
-  <section class="page">
-    <div class="block-title">Biggest dues <a href="#/dues/receivable">All dues</a></div>
-    ${d.top_debtors.length ? d.top_debtors.map((p) => `<a class="row" href="#/ledger/${enc(p.name)}"><div class="main name">${h(p.name)}</div><div class="end">${drcr(p.closing)}</div><span class="chev"></span></a>`).join("")
-      : '<div class="empty">Nobody owes you money right now.</div>'}
-  </section>
-
+  <section class="page" id="pend" hidden></section>
   <section class="page">
     <div class="block-title">Latest entries <a href="#/daybook">Day Book</a></div>
     ${d.recent.map(vrow).join("") || '<div class="empty">No vouchers synced yet.</div>'}
   </section>
   ${d.company.unbalanced ? `<p class="note warn">${d.company.unbalanced} vouchers didn't add up during the last sync, so some figures may be off.</p>` : ""}`;
+  wirePeriod(d.from, d.to);
+  $("#smorebtn").onclick = () => { const m = $("#smore"); m.hidden = !m.hidden; $("#smorebtn").textContent = m.hidden ? "View more ⌄" : "View less ⌃"; };
+  view.querySelectorAll("[data-mine]").forEach((a) => a.addEventListener("click", () => { S.vsrc = "app"; S.vflt = ""; }));
+  if (!early && can("accounts")) homePending();
   drawSales($("#chart"), d.monthly_sales, thisMonth);
   wireEntryBar();
   if (early) return;                                     // the rest once the fresh figures are in
@@ -576,25 +662,54 @@ function drawSales(el, rows, thisMonth) {
 }
 
 let searchTimer;
+// ledgers, as in Livekeeping: chips for the common groups, favourites (kept on this phone), name/balance sort
+const LCHIPS = [["all", "All"], ["recent", "Recent active"], ["fav", "Favourites"], ["Sundry Debtors", "Sundry Debtors"], ["Sundry Creditors", "Sundry Creditors"], ["Bank Accounts", "Banks"], ["Cash-in-Hand", "Cash"]];
+function lfavs() { try { return JSON.parse(localStorage.getItem("lfav:" + S.cid) || "[]"); } catch (e) { return []; } }
+function setLfavs(a) { try { localStorage.setItem("lfav:" + S.cid, JSON.stringify(a)); } catch (e) {} }
 async function vParties(q) {
   setTitle(false);
   if (q !== undefined) S.lq = q;
-  const d = await api(cpath("ledgers", { q: S.lq || "", sort: S.lsort }));
+  S.lchip = S.lchip || "all";
+  const sort = S.lchip === "recent" ? "recent" : (S.lsort === "balance" ? "balance" : "name");
+  const d = await api(cpath("ledgers", { q: S.lq || "", sort }));
   if (!$("#lsearch")) {
-    view.innerHTML = `<input class="search" id="lsearch" type="search" placeholder="Search ledgers" aria-label="Search ledgers" value="${h(S.lq || "")}">
-      <div class="toolbar"><a class="chip" href="#/group/${enc("Sundry Debtors")}">Debtors</a><a class="chip" href="#/group/${enc("Sundry Creditors")}">Creditors</a>
-      <a class="chip" href="#/group/${enc("Bank Accounts")}">Banks</a><a class="chip" href="#/groups">All groups</a></div>
-      <div id="lsortbar"></div><section class="page" id="llist"></section>`;
+    view.innerHTML = `<div class="ctop"><div><div class="ctitle">Ledgers</div><div class="csub" id="lsub"></div></div></div>
+      <input class="search" id="lsearch" type="search" placeholder="Search ledgers" aria-label="Search ledgers" value="${h(S.lq || "")}">
+      <div class="toolbar" id="lchips"></div><div class="sorthead" id="lsortbar"></div><section class="page" id="llist"></section>`;
     $("#lsearch").oninput = (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => vParties(e.target.value).catch(fail), 200); };
   }
-  $("#lsortbar").innerHTML = sortChips("lsorts", [["name", "Name"], ["balance", "Balance"], ["recent", "Recent activity"]], S.lsort);
-  $("#lsortbar").querySelectorAll("[data-sort]").forEach((b) => b.onclick = () => { savePref("lsort", b.dataset.sort); vParties().catch(fail); });
-  const list = d.ledgers;
-  $("#llist").innerHTML = (list.length ? "" : '<div class="empty">No ledger matches that name.</div>') +
-    list.slice(0, 300).map((l) => `<a class="row${isCashBank(l.chain, l.parent) ? " flip" : ""}" href="#/ledger/${enc(l.name)}"><div class="main"><div class="name">${h(l.name)}</div>
-      <div class="meta">${h(l.parent)}${l.last_txn ? `, last entry ${fdate(l.last_txn)}` : ""}</div></div>
-      <div class="end">${drcr(l.closing)}</div></a>`).join("") +
+  const favs = lfavs();
+  const inGrp = (l, g) => (l.chain || "").includes(`|${g}|`) || l.parent === g;
+  const cut = iso(new Date(Date.now() - 30 * 864e5));
+  const pick = (k) => k === "all" ? d.ledgers : k === "recent" ? d.ledgers.filter((l) => l.last_txn && l.last_txn >= cut)
+    : k === "fav" ? d.ledgers.filter((l) => favs.includes(l.name)) : d.ledgers.filter((l) => inGrp(l, k));
+  $("#lchips").innerHTML = LCHIPS.map(([k, l]) => `<button class="chip ${S.lchip === k ? "on" : ""}" data-lc="${h(k)}">${k === "fav" ? "★ " : ""}${l} <span class="cnt">${pick(k).length}</span></button>`).join("") +
+    `<a class="chip" href="#/groups">All groups</a>`;
+  $("#lchips").querySelectorAll("[data-lc]").forEach((b) => b.onclick = () => { S.lchip = b.dataset.lc; vParties().catch(fail); });
+  const list = pick(S.lchip);
+  const tot = list.reduce((a, l) => a + (l.closing || 0), 0);
+  $("#lsub").innerHTML = ["Sundry Debtors", "Sundry Creditors", "Bank Accounts", "Cash-in-Hand", "fav"].includes(S.lchip) && list.length
+    ? `${S.lchip === "Sundry Debtors" ? "Outstanding" : S.lchip === "Sundry Creditors" ? "Payable" : "Balance"} ₹${nf0.format(Math.abs(tot))} ${tot > 0 ? "Dr" : tot < 0 ? "Cr" : ""}`
+    : `${list.length} ledger${list.length === 1 ? "" : "s"}`;
+  const ar = (k) => S.lchip !== "recent" && sort === k ? `<span class="ar">${k === "name" ? "↑" : "↓"}</span>` : "";
+  $("#lsortbar").innerHTML = `<button data-sort="name" class="${sort === "name" ? "on" : ""}">Name ${ar("name")}</button>
+    <button data-sort="balance" class="${sort === "balance" ? "on" : ""}">${S.lchip === "recent" ? "Last entry first" : "Balance"} ${ar("balance")}</button>`;
+  $("#lsortbar").querySelectorAll("[data-sort]").forEach((b) => b.onclick = () => { if (S.lchip === "recent") S.lchip = "all"; savePref("lsort", b.dataset.sort); vParties().catch(fail); });
+  $("#llist").innerHTML = (list.length ? "" : `<div class="empty">${S.lchip === "fav" ? "No favourites yet. Tap ☆ on a ledger to add it here." : "No ledger matches that."}</div>`) +
+    list.slice(0, 300).map((l) => {
+      const v = Math.round((l.closing || 0) * 100) / 100;
+      return `<div class="lrow"><button class="star ${favs.includes(l.name) ? "on" : ""}" data-fav="${h(l.name)}" aria-label="Favourite">${favs.includes(l.name) ? "★" : "☆"}</button>
+      <a class="main" href="#/ledger/${enc(l.name)}"><div class="nm">${h(l.name)}</div>
+        <div class="bal">₹${nf0.format(Math.abs(v))}${Math.abs(v) >= 0.005 ? `<span class="dc ${v > 0 ? "dr" : "cr"}">${v > 0 ? "Dr" : "Cr"}</span>` : ""}</div>
+        <div class="lmeta">${S.lchip === l.parent ? "" : h(l.parent)}${l.last_txn ? `${S.lchip === l.parent ? "" : " · "}last ${fdate(l.last_txn).slice(0, -5)}` : ""}</div></a>
+      ${ledActs(l.name)}</div>`;
+    }).join("") +
     (list.length > 300 ? `<div class="note">Showing 300 of ${list.length}. Type to narrow down.</div>` : "");
+  $("#llist").querySelectorAll("[data-fav]").forEach((b) => b.onclick = () => {
+    const n = b.dataset.fav, f = lfavs(), i = f.indexOf(n);
+    if (i >= 0) f.splice(i, 1); else f.push(n);
+    setLfavs(f); vParties().catch(fail);
+  });
 }
 
 // ---- customer links: a private page where a party sees their own ledger, bills and vouchers
@@ -1778,46 +1893,77 @@ function ageingBar(buckets, total) {
     <div class="age-legend">${bs.map((b) => `<div><span class="sw" style="background:${shade[b.label]}"></span><span class="lbl">${b.label}</span><span class="amt">${short(b.amount)}</span></div>`).join("")}</div>`;
 }
 
+/* Collect: receivables (or payables) by party or by bill, with ageing chips, reminders and PDFs, as in Livekeeping */
+function creditDays(bills) {
+  const n = {};
+  bills.forEach((b) => { if (b.date && b.due && b.due > b.date) { const d = Math.round((new Date(b.due) - new Date(b.date)) / 864e5); n[d] = (n[d] || 0) + 1; } });
+  const best = Object.entries(n).sort((x, y) => y[1] - x[1])[0];
+  return best ? +best[0] : 0;
+}
+const AGES = [["all", "All"], ["a30", "0-30", (g) => g <= 30], ["a60", "30-60", (g) => g > 30 && g <= 60], ["a60p", "60+", (g) => g > 60]];
 async function vDues(kind) {
   setTitle(false);
   S.dueKind = kind || S.dueKind;
+  const rec = S.dueKind === "receivable";
   const d = await api(cpath("outstanding", { kind: S.dueKind }));
   const co = S.companies.find((c) => c.id === S.cid)?.name || "";
-  const rec = S.dueKind === "receivable";
-  view.innerHTML = `
-    <div class="toolbar" role="group" aria-label="Dues">
-      <a class="chip ${rec ? "on" : ""}" href="#/dues/receivable" aria-pressed="${rec}">To receive</a>
-      <a class="chip ${!rec ? "on" : ""}" href="#/dues/payable" aria-pressed="${!rec}">To pay</a>
-      <a class="chip" href="#/collect">Follow-up list</a>
-      <a class="chip" href="#/duedates/${S.dueKind}">Due dates</a>
-      ${rec ? '<a class="chip" href="#/reminders">Reminders</a>' : ""}
-    </div>
-    <section class="page">
-      <div class="hero"><div><div class="label">${rec ? "You will receive" : "You owe"}</div>
-      <div class="big ${rec ? "" : "owe"}">${short(d.total)}</div></div>
-      <div><div class="label">Overdue</div><div class="big owe">${short(d.overdue)}</div></div></div>
-      <div style="padding:0 16px 14px">${ageingBar(d.buckets, d.total)}</div>
-    </section>
-    <section class="page">
-      ${d.parties.map((p, i) => {
+  S.cmode = S.cmode || "l"; S.cage = S.cage || "all"; S.cbill = S.cbill || "all"; S.csort = S.csort || "amt";
+  const bucketOf = (age) => age === null || age === undefined ? null : AGES.find(([k, , f]) => f && f(age))?.[0];
+  const sumAge = (k) => d.parties.reduce((a, p) => a + p.bills.filter((b) => b.amount > 0 && (k === "all" || bucketOf(b.age) === k)).reduce((x, b) => x + b.amount, 0), 0);
+  const allBills = d.parties.flatMap((p) => p.bills.map((b) => ({ ...b, party: p.name, mobile: p.mobile || p.phone })));
+  const bst = (b) => b.overdue > 0 ? "over" : b.due ? "due" : "nodate";
+  view.innerHTML = `<div class="ctop"><div><div class="ctitle">${rec ? "Receivables" : "Payables"}</div><div class="csub">₹${nf0.format(d.total)}</div></div>
+      <div class="seg" role="tablist" id="cmode"><button role="tab" data-cm="l" aria-selected="${S.cmode === "l"}">Ledgers</button><button role="tab" data-cm="b" aria-selected="${S.cmode === "b"}">Bills</button></div>
+      <a class="ra pdf rowacts" style="display:grid" href="${cpath("export", { what: "outstanding", kind: S.dueKind })}" aria-label="Download">${RICON.pdf}</a></div>
+    <div class="utabs"><a class="ut ${rec ? "on" : ""}" href="#/dues/receivable">Receivables</a><a class="ut ${!rec ? "on" : ""}" href="#/dues/payable">Payables</a>
+      <a class="ut" href="#/collect">Follow-up</a><a class="ut" href="#/duedates/${S.dueKind}">Due dates</a>${rec ? '<a class="ut" href="#/reminders">Reminders</a>' : ""}</div>
+    <input class="search" id="csearch" type="search" placeholder="${S.cmode === "l" ? "Search party" : "Search bills"}" value="${h(S.cq || "")}">
+    <div class="toolbar" id="cchips"></div>
+    <section class="page" id="clist"></section>
+    <p class="note" style="border:0;margin-bottom:70px">${d.source === "tally" ? "Bills as calculated by Tally's outstanding report." : "Bills worked out from the bill references in your vouchers."} Ages count from the bill date.</p>
+    ${rec && can("dues") ? `<a class="bulkbtn" href="#/reminders">🔔 BULK REMINDERS</a>` : ""}`;
+  const draw = () => {
+    const q = (S.cq || "").toLowerCase();
+    if (S.cmode === "l") {
+      $("#cchips").innerHTML = `<button class="chip" id="csort" aria-label="Sort">⇅ ${{ amt: "Amount", old: "Oldest", name: "Name" }[S.csort]}</button>` +
+        AGES.map(([k, l]) => `<button class="chip ${S.cage === k ? "on" : ""}" data-age="${k}">${l} <span class="cnt">${short(sumAge(k)).replace("₹", "")}</span></button>`).join("");
+      let ps = d.parties.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (S.cage === "all" || p.bills.some((b) => b.amount > 0 && bucketOf(b.age) === S.cage)));
+      ps = ps.slice().sort((x, y) => S.csort === "name" ? x.name.localeCompare(y.name) : S.csort === "old" ? (y.oldest_days || 0) - (x.oldest_days || 0) : y.amount - x.amount);
+      $("#clist").innerHTML = ps.map((p) => {
+        const cd = creditDays(p.bills), od = p.bills.filter((b) => b.overdue > 0 && b.amount > 0);
+        const ag = (k) => p.bills.filter((b) => b.amount > 0 && bucketOf(b.age) === k).reduce((a, b) => a + b.amount, 0);
         const ph = digits(p.mobile || p.phone);
-        const od = p.bills.filter((b) => b.overdue > 0 && b.amount > 0);
-        return `<div class="party">
-          <button class="row" aria-expanded="false" data-p="${i}"><div class="main"><div class="name">${h(p.name)}</div>
-            <div class="meta">${p.overdue_amount > 0.5 ? `<span class="od">${rupees(p.overdue_amount, false)} overdue</span>, ` : ""}${p.oldest_days !== null ? `oldest bill ${p.oldest_days} days` : "no bill dates"}${p.interest > 0.5 ? `, interest ${rupees(p.interest, false)}` : ""}</div></div>
-            <div class="end">${money(p.amount)}</div><span class="chev down"></span></button>
-          <div class="bills" id="pb${i}" hidden>${billRows(p.bills)}
-            <div class="actions" style="padding-top:10px"><a class="btn" href="#/ledger/${enc(p.name)}">Open ledger</a>
-            ${rec && ph ? `<a class="btn wa" data-wa-party="${h(p.name)}" data-wa-pay="1" href="https://wa.me/${ph}?text=${enc(reminderText(p.name, co, p.amount, od, p.interest, d.interest_rate))}" target="_blank" rel="noopener">${ICON.wa}Remind</a>` : ""}</div></div>
-        </div>`;
-      }).join("") || `<div class="empty">${rec ? "Nobody owes you money right now." : "You don't owe anyone right now."}</div>`}
-    </section>
-    <div class="actions" style="padding:0 0 4px">${excelBtn("outstanding", { kind: S.dueKind })}</div>
-    <p class="note" style="border:0">${d.source === "tally" ? "Bills as calculated by Tally's outstanding report." : "Bills worked out from the bill references in your vouchers."} Ages count from the bill date.</p>`;
-  view.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => {
-    const el = document.getElementById("pb" + b.dataset.p); el.hidden = !el.hidden;
-    b.setAttribute("aria-expanded", String(!el.hidden)); b.querySelector(".chev").classList.toggle("up", !el.hidden);
-  });
+        const text = reminderText(p.name, co, p.amount, od, p.interest, d.interest_rate);
+        return `<div class="pcard"><div class="top"><a class="nm" href="#/ledger/${enc(p.name)}">${h(p.name)}</a><span class="amt">${nf0.format(p.amount)}</span></div>
+          <div class="sub"><span>${cd ? `${cd} day credit` : "No credit period"}</span>${p.overdue_amount > 0.5 ? `<span>Overdue <span class="od">${nf0.format(p.overdue_amount)}</span></span>` : "<span>Not overdue</span>"}</div>
+          <div class="bot"><div class="ages"><div>30-60<b>${short(ag("a60")).replace("₹", "")}</b></div><div>60+<b>${short(ag("a60p")).replace("₹", "")}</b></div></div>
+          ${rec ? `<a class="rmd" data-wa-party="${h(p.name)}" data-wa-pay="1" data-remind="${h(p.name)}" href="https://wa.me/${ph}?text=${enc(text)}" target="_blank" rel="noopener">${RICON.bell}Remind</a>` : ""}
+          ${ledActs(p.name)}</div></div>`;
+      }).join("") || `<div class="empty">${rec ? "Nobody owes you money here." : "You don't owe anyone here."}</div>`;
+    } else {
+      const counts = { all: allBills.filter((b) => b.amount > 0), over: [], due: [], nodate: [] };
+      counts.all.forEach((b) => counts[bst(b)].push(b));
+      const tot = (l) => short(l.reduce((a, b) => a + b.amount, 0)).replace("₹", "");
+      $("#cchips").innerHTML = [["all", "All"], ["over", "Overdue"], ["due", "Not due yet"], ["nodate", "No due date"]].filter(([k]) => k === "all" || counts[k].length)
+        .map(([k, l]) => `<button class="chip ${S.cbill === k ? "on" : ""}" data-bill="${k}">${l} <span class="cnt">${tot(counts[k])}</span></button>`).join("");
+      const list = (S.cbill === "all" ? counts.all : counts[S.cbill] || []).filter((b) => !q || (b.party + " " + b.ref).toLowerCase().includes(q))
+        .sort((x, y) => (y.overdue || 0) - (x.overdue || 0) || y.amount - x.amount);
+      $("#clist").innerHTML = list.slice(0, 400).map((b) => `<div class="pcard"><div class="top"><a class="nm" href="#/ledger/${enc(b.party)}">${h(b.party)}</a><span class="amt">${nf0.format(b.amount)}</span></div>
+          <div class="sub"><span>#${h(b.ref)}${b.date ? ` · ${fdate(b.date)}` : ""}</span></div>
+          <div class="bot"><div class="ages"><div style="font-size:13.5px">${b.due ? `Due ${fdate(b.due).slice(0, -5)}` : "No due date"}</div>
+            <div><span class="billst ${b.overdue > 0 ? "" : "ok"}">${b.overdue > 0 ? `Overdue ${b.overdue} day${b.overdue === 1 ? "" : "s"}` : b.due ? "Not due yet" : `${b.age ?? ""}${b.age !== null && b.age !== undefined ? " days old" : ""}`}</span></div></div>
+          ${b.vid ? vActs({ id: b.vid, party: b.party, vtype: "Bill", number: b.ref }) : ""}</div></div>`).join("") || '<div class="empty">No bills here.</div>';
+    }
+    view.querySelectorAll("[data-age]").forEach((x) => x.onclick = () => { S.cage = x.dataset.age; draw(); });
+    view.querySelectorAll("[data-bill]").forEach((x) => x.onclick = () => { S.cbill = x.dataset.bill; draw(); });
+    const so = $("#csort"); if (so) so.onclick = () => { S.csort = { amt: "old", old: "name", name: "amt" }[S.csort]; draw(); };
+  };
+  draw();
+  $("#csearch").oninput = (e) => { S.cq = e.target.value; draw(); };
+  $("#cmode").querySelectorAll("[data-cm]").forEach((x) => x.onclick = () => { S.cmode = x.dataset.cm; vDues().catch(fail); });
+  view.querySelectorAll("[data-remind]").forEach((a) => a.addEventListener("click", () => {
+    fetch("/api/reminded", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cid: S.cid, party: a.dataset.remind }) }).catch(() => {});
+  }));
 }
 
 // ---- barcodes: scan with the Android app's scanner, the browser's camera, or type / use a USB scanner
@@ -1919,13 +2065,20 @@ async function assignBarcode(code, items, preset = "") {
   });
 }
 
-async function vStock(q = "") {
+// items, as in Livekeeping: Summary / List / Groups, stock chips, and a bell on each item to set its minimum
+const SCHIPS = [["all", "All"], ["in", "In stock"], ["low", "Low stock"], ["zero", "No stock"], ["neg", "Negative"]];
+const sState = (i) => i.close_qty < -1e-9 ? "neg" : Math.abs(i.close_qty) < 1e-9 ? "zero" : "in";
+async function vStock(q) {
   setTitle(false);
-  S.sq = q;
-  const d = await api(cpath("stock", { q, ...periodParams() }));
+  if (q !== undefined) S.sq = q;
+  S.stab = S.stab || "list"; S.schip = S.schip || "all";
+  const d = await api(cpath("stock", { q: S.sq || "", ...periodParams() }));
   if (!$("#ssearch")) {
-    view.innerHTML = `<div id="speriod"></div><div style="display:flex;gap:8px;align-items:center"><input class="search" id="ssearch" type="search" placeholder="Search items" aria-label="Search stock items" value="${h(q)}" style="flex:1">
-      <button class="btn" id="sscan" type="button" title="Scan a barcode">▥ Scan</button></div><div id="slist"></div>`;
+    view.innerHTML = `<div class="ctop"><div><div class="ctitle">Items</div><div class="csub" id="ssub"></div></div>
+        <button class="btn" id="sscan" type="button" title="Scan a barcode">▥ Scan</button></div>
+      <div class="utabs" id="stabs"></div><div id="speriod"></div>
+      <input class="search" id="ssearch" type="search" placeholder="Search items" aria-label="Search stock items" value="${h(S.sq || "")}">
+      <div id="slist"></div>`;
     $("#ssearch").oninput = (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => vStock(e.target.value).catch(fail), 200); };
     // scan: a known barcode opens its item; a new one is given to an item (then scan the next)
     $("#sscan").onclick = async () => {
@@ -1941,27 +2094,66 @@ async function vStock(q = "") {
       }
     };
   }
+  $("#stabs").innerHTML = [["sum", "Summary"], ["list", "List"], ["grp", "Groups"]].map(([k, l]) => `<a class="ut ${S.stab === k ? "on" : ""}" href="" data-st="${k}">${l}</a>`).join("") +
+    `<a class="ut" href="#/godowns">Godown</a>`;
+  $("#stabs").querySelectorAll("[data-st]").forEach((a) => a.onclick = (e) => { e.preventDefault(); S.stab = a.dataset.st; vStock().catch(fail); });
   $("#speriod").innerHTML = periodBar(d.from, d.to);
   wirePeriod(d.from, d.to);
-  if (!q) S.stockNames = d.items.map((i) => i.name);
-  const flagged = d.items.filter((i) => i.flag);
-  const shown = S.sflag ? flagged : d.items;
-  $("#slist").innerHTML = `<section class="page"><div class="hero">
-      <div><div class="label">Opening, ${fdate(d.from)}</div><div class="big" style="font-size:24px">${d.open_exact ? "" : "≈ "}${short(d.open_total)}</div></div>
-      <div><div class="label">Closing, ${fdate(d.to < iso(new Date()) ? d.to : iso(new Date()))}</div><div class="big">${d.close_exact ? "" : "≈ "}${short(d.total)}</div></div>
-      <div class="label" style="grid-column:1/-1">${d.items.length} items${flagged.length ? `, <button class="linkbtn od" id="sflag">${S.sflag ? "show all" : `${flagged.length} need attention`}</button>` : ""}</div></div></section>
-    <section class="page">
-      <div class="stock-head"><span>Item</span><span>Opening</span><span>In / Out</span><span>Closing</span></div>
-      ${shown.map((i) => `<a class="row stock-row" href="#/item/${enc(i.name)}">
-        <div class="main"><div class="name">${h(i.name)}${i.flag ? ` <span class="badge ${i.flag}">${i.flag === "negative" ? "negative" : "below minimum"}</span>` : ""}</div><div class="meta">${i.rate ? `₹${nf2.format(i.rate)} / ${h(i.unit)}` : ""}</div></div>
-        <div class="sc"><span class="lbl">Opening</span><b>${qty(i.open_qty, i.unit)}</b><span class="meta">${i.open_exact ? "" : "≈ "}${money(i.open_value)}</span></div>
-        <div class="sc"><span class="lbl">In / Out</span><b class="up">+${nfq.format(i.in_qty)}</b><b class="down">−${nfq.format(i.out_qty)}</b></div>
-        <div class="sc"><span class="lbl">Closing</span><b>${qty(i.close_qty, i.unit)}</b><span class="meta">${i.close_exact ? "" : "≈ "}${money(i.close_value)}</span></div></a>`).join("")
-      || '<div class="empty">No stock item matches that name.</div>'}</section>
-    <div class="actions" style="padding:0 0 4px">${can("e_item") ? '<a class="btn primary" href="#/new/stockitem">+ New item</a>' : ""}<a class="btn" href="#/reorder">Reorder list</a><a class="btn" href="#/godowns">Stock by godown</a>${excelBtn("stock", periodParams())}</div>
-    <p class="note" style="border:0">Set a minimum on an item's page to be told on Telegram when it runs low. Negative stock (all godowns together) is flagged too.</p>
-    <p class="note" style="border:0;margin-top:0">Opening and closing are Tally's own figures for whole months, quarters and years, across all godowns. For other dates Bahi works them out from the nearest month-end and marks them ≈.</p>`;
-  const sf = $("#sflag"); if (sf) sf.onclick = (e) => { e.preventDefault(); S.sflag = !S.sflag; vStock(S.sq || "").catch(fail); };
+  if (!S.sq) S.stockNames = d.items.map((i) => i.name);
+  $("#ssub").textContent = `${d.close_exact ? "" : "≈ "}₹${nf0.format(d.total)} · ${d.items.length} items`;
+  const pick = (k, items = d.items) => k === "all" ? items : k === "low" ? items.filter((i) => i.flag === "low") : items.filter((i) => sState(i) === k);
+  const tools = `<div class="actions" style="padding:0 0 4px">${can("e_item") ? '<a class="btn primary" href="#/new/stockitem">+ New item</a>' : ""}<a class="btn" href="#/reorder">Reorder list</a><a class="btn" href="#/count">Stock count</a>${excelBtn("stock", periodParams())}</div>`;
+  if (S.stab === "sum") {
+    const inV = d.items.reduce((a, i) => a + (i.in_value || 0), 0), soldV = d.items.reduce((a, i) => a + (i.sold_value || 0), 0);
+    $("#slist").innerHTML = `<section class="page summary">
+        <div class="srow"><span class="l">Opening stock, ${fdate(d.from)}</span><b class="v">${d.open_exact ? "" : "≈ "}₹${nf0.format(d.open_total)}</b></div>
+        <div class="srow"><span class="l">Purchased (value)</span><b class="v">₹${nf0.format(inV)}</b></div>
+        <div class="srow"><span class="l">Sold (value)</span><b class="v">₹${nf0.format(soldV)}</b></div>
+        <div class="srow"><span class="l">Closing stock, ${fdate(d.to < iso(new Date()) ? d.to : iso(new Date()))}</span><b class="v">${d.close_exact ? "" : "≈ "}₹${nf0.format(d.total)}</b></div></section>
+      <section class="page summary">${SCHIPS.slice(1).map(([k, l]) => `<a class="srow" href="" data-go="${k}"><span class="l">${l}</span><b class="v">${pick(k).length} items ›</b></a>`).join("")}</section>
+      ${tools}
+      <p class="note" style="border:0">Opening and closing are Tally's own figures for whole months, quarters and years, across all godowns. For other dates Bahi works them out from the nearest month-end and marks them ≈.</p>`;
+    $("#slist").querySelectorAll("[data-go]").forEach((a) => a.onclick = (e) => { e.preventDefault(); S.stab = "list"; S.schip = a.dataset.go; vStock().catch(fail); });
+    return;
+  }
+  if (S.stab === "grp") {
+    const g = {};
+    d.items.forEach((i) => { const k = i.parent || "(no group)"; (g[k] = g[k] || { n: 0, v: 0, s: 0 }); g[k].n++; g[k].v += i.close_value || 0; g[k].s += i.sold_value || 0; });
+    const ks = Object.keys(g).sort((x, y) => g[y].v - g[x].v);
+    $("#slist").innerHTML = `<section class="page">${ks.map((k) => `<a class="lrow" href="" data-g="${h(k)}"><div class="main"><div class="nm">${h(k)}</div>
+        <div class="bal meta">${g[k].n} item${g[k].n === 1 ? "" : "s"} · sold ₹${nf0.format(g[k].s)}</div></div><b>₹${nf0.format(g[k].v)}</b></a>`).join("") || '<div class="empty">No items.</div>'}</section>${tools}`;
+    $("#slist").querySelectorAll("[data-g]").forEach((a) => a.onclick = (e) => { e.preventDefault(); S.sgrp = a.dataset.g; S.stab = "list"; vStock().catch(fail); });
+    return;
+  }
+  const base = S.sgrp ? d.items.filter((i) => (i.parent || "(no group)") === S.sgrp) : d.items;
+  const shown = pick(S.schip, base);
+  $("#slist").innerHTML = `<div class="toolbar">${S.sgrp ? `<button class="chip on" id="sgrpx">${h(S.sgrp)} ✕</button>` : ""}${SCHIPS.map(([k, l]) => `<button class="chip ${S.schip === k ? "on" : ""}" data-sc="${k}">${l} <span class="cnt">${pick(k, base).length}</span></button>`).join("")}</div>
+    <section class="page">${shown.slice(0, 400).map((i) => `<div class="icard"><div class="top"><a class="nm" href="#/item/${enc(i.name)}">${h(i.name)}</a><span class="val">${i.close_exact ? "" : "≈ "}₹${nf0.format(i.close_value)}</span></div>
+        <div class="grid"><div>HSN<b>${h(i.hsn || "–")}</b></div><div>Avg buy<b>${i.avg_purchase ? "₹" + nf2.format(i.avg_purchase) : "–"}</b></div><div>Sold value<b>₹${nf0.format(i.sold_value || 0)}</b></div>
+        <span class="qtybox ${sState(i) === "neg" ? "neg" : i.flag === "low" ? "low" : ""}">${qty(i.close_qty, i.unit)}${can("stock") ? `<button class="bell" data-min="${h(i.name)}" data-unit="${h(i.unit || "")}" data-cur="${i.min ?? ""}" aria-label="Minimum stock alert">${RICON.bell}</button>` : ""}</span></div></div>`).join("")
+      || '<div class="empty">No item here.</div>'}
+      ${shown.length > 400 ? `<div class="note">Showing 400 of ${shown.length}. Type to narrow down.</div>` : ""}</section>${tools}
+    <p class="note" style="border:0">Tap the bell to be told on Telegram when an item runs low. Sold value is for the period above; quantity is at its end.</p>`;
+  $("#slist").querySelectorAll("[data-sc]").forEach((b) => b.onclick = () => { S.schip = b.dataset.sc; vStock().catch(fail); });
+  const gx = $("#sgrpx"); if (gx) gx.onclick = () => { S.sgrp = ""; vStock().catch(fail); };
+  $("#slist").querySelectorAll("[data-min]").forEach((b) => b.onclick = () => minDialog(b.dataset.min, b.dataset.unit, b.dataset.cur));
+}
+function minDialog(name, unit, cur) {
+  const dlg = $("#sheet");
+  dlg.innerHTML = `<h3>Low stock alert</h3><form class="form" id="mind" style="padding:0 14px 14px">
+    <p class="hint" style="margin:0 0 8px">Tell me on Telegram when <b>${h(name)}</b> falls below${unit ? ` (${h(unit)})` : ""}</p>
+    <input type="number" name="min" min="0" step="any" value="${h(cur)}" placeholder="${unit ? h(unit) + ", " : ""}empty for no minimum" aria-label="Minimum" style="width:100%;box-sizing:border-box" autofocus>
+    <div class="actions" style="padding-top:12px"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-x>Cancel</button></div></form>`;
+  dlg.showModal();
+  dlg.querySelector("[data-x]").onclick = () => dlg.close();
+  $("#mind").onsubmit = async (e) => {
+    e.preventDefault();
+    const v = e.target.min.value;
+    const r = await fetch(cpath("stockmin"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ item: name, min: v }) });
+    dlg.close();
+    toast(r.ok ? (v ? `You'll be told when ${name} falls below ${v}.` : "Minimum removed.") : "Couldn't save.");
+    if (r.ok) vStock().catch(fail);
+  };
 }
 
 async function vItem(name) {
@@ -2213,14 +2405,12 @@ function toggleTheme() {
 }
 
 function voucherRows(rows, narr) {
-  let last = "";
   return rows.map((v) => {
-    const head = v.date !== last ? `<div class="block-title" style="border-top:1px solid var(--rule)">${fdate(v.date)}</div>` : "";
-    last = v.date;
     const by = appBy(v), nt = cleanNarr(v.narration);
-    return head + `<a class="row${v.status ? " void" : ""}" href="#/voucher/${v.id}"><div class="main"><div class="name">${h(v.party || v.vtype)}${badge(v.status)}${appBadge(v)}</div>
-      <div class="meta">${h(v.vtype)} ${h(v.number)}${by ? `, made in the app by ${h(by)}` : ""}${narr && nt ? `, ${h(nt.replace(/\s+/g, " ").slice(0, 60))}` : ""}</div></div>
-      <div class="end">${money(v.amount)}</div><span class="chev"></span></a>`;
+    return `<div class="vrow${v.status ? " void" : ""}"><a class="main" href="#/voucher/${v.id}">
+        <div class="nm">${h(v.party || v.vtype)}${badge(v.status)}${appBadge(v)} <span class="dt">${fdate(v.date).replace(/ (\d{2})(\d{2})$/, " $2")}</span></div>
+        <div class="meta">#${h(v.number)} · ${h(v.vtype)}${by ? ` · by ${h(by)}` : ""}${narr && nt ? ` · ${h(nt.replace(/\s+/g, " ").slice(0, 50))}` : ""}</div></a>
+      <div class="rt"><div class="amt">₹${nf0.format(Math.abs(v.amount || 0))}</div>${vActs(v)}</div></div>`;
   }).join("");
 }
 
@@ -2273,30 +2463,56 @@ async function vDaybook(type) {
 }
 
 let vSearchT;
+const VBASES = ["Sales", "Purchase", "Receipt", "Payment", "Journal", "Contra", "Credit Note", "Debit Note", "Sales Order", "Purchase Order"];
+function mon2(m) { const [y, mo] = m.split("-"); return `${MON[+mo - 1]}'${y.slice(2)}`; }
 async function vVouchers() {
   setTitle(false);
   if (S.vq === undefined) S.vq = "";
-  const params = { q: S.vq, type: S.vtype || "", sub: S.vsub || "", src: S.vsrc || "", ...periodParams() };
-  const d = await api(cpath("vouchers", params));
+  S.vmode = S.vmode || "v";
+  const per = S.vmonth ? { from: `${S.vmonth}-01`, to: `${S.vmonth}-${new Date(+S.vmonth.slice(0, 4), +S.vmonth.slice(5), 0).getDate()}` } : periodParams();
+  const flt = S.vsrc === "app" ? { src: "app" } : S.vsrc === "tally" ? { src: "tally" } : S.vflt ? { flt: S.vflt } : {};
+  const params = { q: S.vq, type: S.vtype || "", ...per, ...flt };
+  const [d, mo] = await Promise.all([
+    S.vmode === "l" ? api(cpath("vparties", { type: S.vtype || "", q: S.vq, ...per })) : api(cpath("vouchers", params)),
+    api(cpath("vmonths", { type: S.vtype || "", ...periodParams() }))]);
   if (!$("#vsearch")) {
-    view.innerHTML = `<div class="seg vsrc" role="tablist" id="vsrc"></div>
-      <input class="search" id="vsearch" type="search" inputmode="search" placeholder="Party, voucher no., amount or narration" aria-label="Search vouchers" value="${h(S.vq)}">
-      <div id="vperiod"></div><div id="vtypes"></div><section class="page" id="vlist"></section><div class="actions" id="vxl" style="padding:0 0 12px"></div>`;
+    view.innerHTML = `<div class="vtop"><div class="seg" role="tablist" id="vmode"></div>
+        <input class="search" id="vsearch" type="search" inputmode="search" aria-label="Search" value="${h(S.vq)}"></div>
+      <div class="utabs" role="tablist" id="vtabs"></div><div class="mchips" id="vmonths"></div><div class="toolbar" id="vflt"></div>
+      <div id="vsum"></div><section class="page" id="vlist"></section><div class="actions" id="vxl" style="padding:0 0 12px"></div>`;
     $("#vsearch").oninput = (e) => { clearTimeout(vSearchT); vSearchT = setTimeout(() => { S.vq = e.target.value; vVouchers().catch(fail); }, 250); };
   }
-  const cn = d.counts || {};
-  $("#vsrc").innerHTML = [["", "All", cn.all], ["app", "My vouchers", cn.app], ["tally", "From Tally", cn.tally]].map(([k, lab, n]) =>
-    `<button role="tab" aria-selected="${(S.vsrc || "") === k}" data-src="${k}"><span>${lab}</span>${n !== undefined ? `<span class="cnt">${nf0.format(n)}</span>` : ""}</button>`).join("");
-  $("#vsrc").querySelectorAll("[data-src]").forEach((b) => b.onclick = () => { S.vsrc = b.dataset.src; vVouchers().catch(fail); });
-  $("#vperiod").innerHTML = periodBar(d.from, d.to);
-  $("#vtypes").innerHTML = typeChips(d.types, S.vtype || "", S.vsub || "");
-  $("#vxl").innerHTML = excelBtn("vouchers", params);
-  pagedVouchers($("#vlist"), "vouchers", params, d,
-    S.vq ? "No voucher matches that search in this period. Try All dates."
-      : S.vsrc === "app" ? "No vouchers made in the app in this period. Entries made in the app show here once the Tally PC has put them into Tally and synced."
-      : "No vouchers in this period.");
-  wirePeriod(d.from, d.to);
-  wireTypeChips($("#vtypes"), (t) => { S.vtype = t; S.vsub = ""; vVouchers().catch(fail); }, (st) => { S.vsub = st; vVouchers().catch(fail); });
+  $("#vsearch").placeholder = S.vmode === "l" ? "Search ledgers…" : "Search vouchers…";
+  $("#vmode").innerHTML = [["v", "Vouchers"], ["l", "Ledgers"]].map(([k, l]) => `<button role="tab" aria-selected="${S.vmode === k}" data-vm="${k}">${l}</button>`).join("");
+  const have = new Set((d.types || S.vtypesSeen || []).map((t) => t.base));
+  if (d.types) S.vtypesSeen = d.types;
+  const bases = ["", ...VBASES.filter((b) => have.has(b) || b === S.vtype)];
+  $("#vtabs").innerHTML = bases.map((b) => `<button role="tab" aria-selected="${(S.vtype || "") === b}" data-vt="${h(b)}">${b || "All"}</button>`).join("");
+  const fyl = (() => { const f = mo.from.slice(2, 4), t = mo.to.slice(2, 4); return f === t ? mon2(mo.from.slice(0, 7)) : `FY ${f}-${t}`; })();
+  $("#vmonths").innerHTML = `<button class="mchip ${!S.vmonth ? "on" : ""}" data-vmo=""><div class="m">${S.period ? "Period" : fyl}</div><div class="v">${short(mo.v)}</div></button>` +
+    mo.months.map((m) => `<button class="mchip ${S.vmonth === m.m ? "on" : ""}" data-vmo="${m.m}"><div class="m">${mon2(m.m)}</div><div class="v">${short(m.v)}</div></button>`).join("");
+  const fl = [["", "All"], ["app", "My vouchers"], ["tally", "From Tally"], ["irn", "Pending eInvoice"], ["ewb", "eWay"]];
+  const cur = S.vsrc || S.vflt || "";
+  $("#vflt").innerHTML = S.vmode === "l" ? "" : fl.map(([k, l]) => `<button class="chip ${cur === k ? "on" : ""}" data-vf="${k}">${l}${k === "app" && d.counts ? ` <span class="cnt">${d.counts.app}</span>` : ""}</button>`).join("");
+  if (S.vmode === "l") {
+    const tot = d.parties.reduce((a, p) => a + p.v, 0);
+    $("#vsum").innerHTML = `<div class="vsum"><span>${d.parties.length} ledger${d.parties.length === 1 ? "" : "s"}</span><span>₹${nf0.format(tot)} in ${d.parties.reduce((a, p) => a + p.n, 0)} vouchers</span></div>`;
+    $("#vlist").innerHTML = d.parties.map((p) => `<div class="lrow"><a class="main" href="#/ledger/${enc(p.party)}"><div class="nm">${h(p.party)}</div>
+        <div class="bal">₹${nf0.format(p.v)} <span class="meta" style="color:var(--ink-3);font-size:13px">· ${p.n} voucher${p.n === 1 ? "" : "s"}</span></div>
+        ${p.closing !== null && Math.abs(p.closing) > 0.5 ? `<div class="bal" style="font-size:13.5px;color:var(--ink-3)">Balance ₹${nf0.format(Math.abs(p.closing))}<span class="dc ${p.closing > 0 ? "dr" : "cr"}">${p.closing > 0 ? "Dr" : "Cr"}</span></div>` : ""}</a>
+        ${ledActs(p.party)}</div>`).join("") || '<div class="empty">No vouchers in this period.</div>';
+    $("#vxl").innerHTML = "";
+  } else {
+    $("#vsum").innerHTML = "";
+    $("#vxl").innerHTML = excelBtn("vouchers", params);
+    pagedVouchers($("#vlist"), "vouchers", params, d,
+      S.vq ? "No voucher matches that search here. Try another month." : cur === "app" ? "No vouchers made in the app here. Entries made in the app show once the Tally PC has put them into Tally." : cur === "irn" ? "No sales waiting for an e-invoice." : "No vouchers here.");
+  }
+  $("#vmode").querySelectorAll("[data-vm]").forEach((b) => b.onclick = () => { S.vmode = b.dataset.vm; vVouchers().catch(fail); });
+  $("#vtabs").querySelectorAll("[data-vt]").forEach((b) => b.onclick = () => { S.vtype = b.dataset.vt; S.vsub = ""; vVouchers().catch(fail); });
+  $("#vmonths").querySelectorAll("[data-vmo]").forEach((b) => b.onclick = () => { S.vmonth = b.dataset.vmo; vVouchers().catch(fail); });
+  $("#vflt").querySelectorAll("[data-vf]").forEach((b) => b.onclick = () => {
+    const k = b.dataset.vf; S.vsrc = ["app", "tally"].includes(k) ? k : ""; S.vflt = ["irn", "ewb"].includes(k) ? k : ""; vVouchers().catch(fail); });
 }
 
 async function vVoucher(id) {
@@ -3668,6 +3884,8 @@ async function route() {
       default: await vHome();
     }
     wireEntryBar();
+    $("#fab").hidden = !(["", "vouchers", "parties", "stock", "ledger"].includes(parts[0] || "") && entryKinds().length);
+    document.body.classList.toggle("hasfab", !$("#fab").hidden);
     $("#offline").hidden = !offlineSeen;
     if (!S.keepScroll) window.scrollTo(0, 0);
     S.keepScroll = false;
@@ -3697,6 +3915,7 @@ async function start() {
 
 try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
 window.addEventListener("hashchange", route);
+$("#fab").onclick = openEntryChooser;
 $("#back").onclick = () => history.length > 1 ? history.back() : (location.hash = "#/");
 /* the round button with your initial, top right: who is logged in, and Log out */
 async function logOut() {

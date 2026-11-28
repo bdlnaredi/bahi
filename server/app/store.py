@@ -866,8 +866,15 @@ def dashboard(cid, d_from=None, d_to=None):
             WHERE company_id=? ORDER BY date DESC, id DESC LIMIT 8""", (cid,))
         info = dict(c.execute("SELECT name, last_sync, last_seen, from_date, to_date, unbalanced FROM company WHERE id=?",
                               (cid,)).fetchone())
+        money = {r["base"]: r["s"] for r in c.execute("""SELECT base, COALESCE(SUM(ABS(amount)),0) s FROM voucher
+            WHERE company_id=? AND date BETWEEN ? AND ? AND posting=1 AND status='' AND base IN ('Receipt','Payment')
+            GROUP BY base""", (cid, f, t))}
+        expenses = _sum_group(c, cid, "Direct Expenses", f, t) + _sum_group(c, cid, "Indirect Expenses", f, t)
+        app_n = c.execute("SELECT COUNT(*) FROM voucher WHERE company_id=? AND COALESCE(narration,'') LIKE ?",
+                          (cid, f"%{APP_MARK}%")).fetchone()[0]
         return {
-            "company": info, "from": f, "to": t,
+            "company": info, "from": f, "to": t, "receipts": round(money.get("Receipt", 0), 2), "payments": round(money.get("Payment", 0), 2),
+            "expenses": round(expenses, 2), "app_vouchers": app_n,
             "sales": sales, "sales_month": sales_m, "purchase": purchase,
             "receivable": _closing_group(c, cid, "Sundry Debtors"),
             "payable": -_closing_group(c, cid, "Sundry Creditors"),
@@ -1131,8 +1138,13 @@ def stock_problems(cid):
 def stock(cid, q="", d_from=None, d_to=None):
     with conn() as c:
         f, t = period(c, cid, d_from, d_to)
-        items = _rows(c, """SELECT name, parent, unit, opening_qty, opening_value, closing_qty, closing_value, closing_rate FROM stock
+        items = _rows(c, """SELECT name, parent, unit, opening_qty, opening_value, closing_qty, closing_value, closing_rate, hsn FROM stock
             WHERE company_id=? AND name LIKE ? ORDER BY name COLLATE NOCASE""", (cid, f"%{q}%"))
+        sold = {r["item"]: r for r in c.execute("""SELECT vi.item, SUM(ABS(vi.amount)) v, SUM(ABS(vi.qty)) q FROM vitem vi
+            JOIN voucher v ON v.id=vi.voucher_id WHERE v.company_id=? AND v.base='Sales' AND v.posting=1 AND v.status=''
+            AND vi.tracked=0 AND v.date BETWEEN ? AND ? GROUP BY vi.item""", (cid, f, t))}
+        last = {r["item"]: r["d"] for r in c.execute("""SELECT vi.item, MAX(v.date) d FROM vitem vi JOIN voucher v ON v.id=vi.voucher_id
+            WHERE v.company_id=? AND v.base IN ('Sales','Purchase') AND v.posting=1 GROUP BY vi.item""", (cid,))}
         moves = _stock_moves(c, cid, f, t)
         before_f = _stock_at(c, cid, (date.fromisoformat(f) - timedelta(days=1)).isoformat())
         at_t = _stock_at(c, cid, t) if t < date.today().isoformat() else {}
@@ -1140,6 +1152,13 @@ def stock(cid, q="", d_from=None, d_to=None):
     rows = [_apply_tally_stock(_stock_row(i, moves.get(i["name"]), t, today), before_f, at_t) for i in items]
     co = next((x for x in companies() if x["id"] == cid), None)
     mins = stock_mins(co["name"]) if co else {}
+    for r, i in zip(rows, items):
+        sv = sold.get(i["name"])
+        r["hsn"] = i.get("hsn") or ""
+        r["sold_value"] = round(sv["v"], 2) if sv else 0.0
+        r["sold_qty"] = round(sv["q"], 3) if sv else 0.0
+        r["avg_purchase"] = round(r["in_value"] / r["in_qty"], 2) if r.get("in_qty") else 0.0
+        r["last_moved"] = last.get(i["name"])
     for r in rows:      # flags are about stock now, whatever period is shown
         r["min"] = mins.get(r["name"])
         r["flag"] = "negative" if r["closing_qty"] < -1e-9 else "low" if r["min"] is not None and r["closing_qty"] < r["min"] else ""
@@ -1403,7 +1422,37 @@ def daybook(cid, d_from=None, d_to=None, base="", offset=0, sub=""):
 APP_MARK = "(entered on phone by"          # every voucher made in the app carries this in its narration
 
 
-def vouchers(cid, q="", d_from=None, d_to=None, base="", offset=0, sub="", src=""):
+def voucher_months(cid, base="", d_from=None, d_to=None):
+    """Each month of the period with its vouchers' count and value (of one main type, or all), and the whole."""
+    with conn() as c:
+        f, t = period(c, cid, d_from, d_to)
+        where, args = "company_id=? AND date BETWEEN ? AND ? AND posting=1 AND status=''", [cid, f, t]
+        if base:
+            where += " AND base=?"
+            args.append(base)
+        rows = _rows(c, f"""SELECT substr(date,1,7) m, COUNT(*) n, COALESCE(SUM(ABS(amount)),0) v FROM voucher
+            WHERE {where} GROUP BY m ORDER BY m DESC""", args)
+    return {"from": f, "to": t, "months": rows, "n": sum(r["n"] for r in rows), "v": round(sum(r["v"] for r in rows), 2)}
+
+
+def voucher_parties(cid, base="", d_from=None, d_to=None, q=""):
+    """Party by party: how many vouchers (of one main type, or all) and their value in the period."""
+    with conn() as c:
+        f, t = period(c, cid, d_from, d_to)
+        where, args = "v.company_id=? AND v.date BETWEEN ? AND ? AND v.posting=1 AND v.status='' AND COALESCE(v.party,'')<>''", [cid, f, t]
+        if base:
+            where += " AND v.base=?"
+            args.append(base)
+        if q:
+            where += " AND v.party LIKE ?"
+            args.append(f"%{q}%")
+        rows = _rows(c, f"""SELECT v.party, COUNT(*) n, COALESCE(SUM(ABS(v.amount)),0) v, MAX(v.date) last,
+            (SELECT closing FROM ledger l WHERE l.company_id=v.company_id AND l.name=v.party) closing
+            FROM voucher v WHERE {where} GROUP BY v.party ORDER BY v DESC LIMIT 500""", args)
+    return {"from": f, "to": t, "parties": rows}
+
+
+def vouchers(cid, q="", d_from=None, d_to=None, base="", offset=0, sub="", src="", ids=None, flt=""):
     """Vouchers of the period; src 'app' = only those made in the Bahi app, 'tally' = only those made in Tally."""
     with conn() as c:
         f, t = period(c, cid, d_from, d_to)
@@ -1426,6 +1475,10 @@ def vouchers(cid, q="", d_from=None, d_to=None, base="", offset=0, sub="", src="
             except ValueError:
                 pass
             where.append(cond + ")")
+        if ids is not None:
+            where.append(f"id IN ({','.join(str(int(i)) for i in ids) or '0'})")
+        if flt == "ewb":
+            where.append("extra LIKE '%\"ewb_no\"%'")
         base_where, base_args = list(where), list(args)
         app_n = c.execute(f"SELECT COUNT(*) n FROM voucher WHERE {' AND '.join(base_where)} AND COALESCE(narration,'') LIKE ?",
                           base_args + [f"%{APP_MARK}%"]).fetchone()["n"]
