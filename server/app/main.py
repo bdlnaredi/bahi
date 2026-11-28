@@ -18,6 +18,7 @@ import shutil
 import sys
 import time
 import traceback
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -56,7 +57,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.42.2"
+APP_VERSION = "3.42.3"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -182,8 +183,56 @@ def _company_details(found, name, tax=None):
     return got
 
 
+# wrong passwords: each address gets 10 tries in 15 minutes, and wrong tries are answered one at a time
+FAIL_WINDOW, FAIL_MAX = 15 * 60, 10
+_fails, _fail_lock, _slow_lock = {}, threading.Lock(), threading.Lock()
+
+
+def _fail_key(h):
+    return (h.headers.get("CF-Connecting-IP") or (h.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+            or h.client_address[0])
+
+
+def locked_out(h):
+    """Minutes left if this address has had too many wrong passwords lately, else 0."""
+    now = time.time()
+    with _fail_lock:
+        ts = [t for t in _fails.get(_fail_key(h), []) if now - t < FAIL_WINDOW]
+        _fails[_fail_key(h)] = ts
+        if len(ts) >= FAIL_MAX:
+            return max(1, int((FAIL_WINDOW - (now - ts[0])) // 60) + 1)
+    return 0
+
+
+def wrong_password(h):
+    with _fail_lock:
+        _fails.setdefault(_fail_key(h), []).append(time.time())
+        if len(_fails) > 5000:                  # forget the oldest addresses
+            for k in list(_fails)[:1000]:
+                _fails.pop(k, None)
+    with _slow_lock:                            # one wrong try at a time, however many arrive together
+        time.sleep(1.5)
+
+
+def _gunzip(data, limit):
+    d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    out = d.decompress(data, limit)
+    if d.unconsumed_tail:
+        raise ValueError("too large")
+    return out
+
+
 class Handler(BaseHTTPRequestHandler):
-    server_version = "TallyMobile/1.0"
+    server_version = "Bahi"
+    sys_version = ""
+    timeout = 300            # a connection that sends nothing for 5 minutes is closed
+
+    def end_headers(self):
+        # never shown inside another site's frame; files are what they say they are
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        super().end_headers()
 
     def log_message(self, fmt, *args):
         if os.environ.get("QUIET") != "1":
@@ -258,12 +307,18 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json({"error": "not found"}, 404)
 
     def body(self, limit=MAX_PART):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > limit:
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise ValueError("bad length")
+        if n < 0 or n > limit:
             raise ValueError("too large")
         data = self.rfile.read(n) if n else b""
         if self.headers.get("X-Gzip") == "1":
-            data = gzip.decompress(data)
+            # only the Tally PC sends packed data, and it may unpack to at most 1 GB
+            if not self.agent_ok():
+                raise ValueError("not allowed")
+            data = _gunzip(data, 1024 * 1024 * 1024)
         self._raw = data
         return data
 
@@ -322,6 +377,15 @@ class Handler(BaseHTTPRequestHandler):
         if what in ("entry_form", "party_bills", "entries", "entry", "partycheck"):
             return any(users.can(u, p) for p in entries.PERM.values())
         return False
+
+    def same_origin(self):
+        """A change sent from a page of another site (in the owner's browser) is refused. Bahi's own pages,
+        the Android app and the Tally PC either send no Origin or Bahi's own."""
+        o = self.headers.get("Origin")
+        if not o or o == "null":
+            return o != "null"
+        host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(",")[0].strip().lower()
+        return urlparse(o).netloc.lower() == host
 
     def agent_ok(self):
         auth = self.headers.get("Authorization") or ""
@@ -746,7 +810,12 @@ document.getElementById("a").addEventListener("change", function () {{
 
     # ------------------------------------------------------------ app endpoints
     def api(self, method, path, q):
+        if method == "POST" and not self.same_origin():
+            return self.send_json({"error": "not allowed"}, 403)
         if path == "/api/login" and method == "POST":
+            mins = locked_out(self)
+            if mins:
+                return self.send_json({"error": f"Too many wrong passwords. Try again in {mins} minute{'s' if mins > 1 else ''}."}, 429)
             data = json.loads(self.body(4096) or b"{}")
             name, pw = str(data.get("name", "")).strip(), str(data.get("password", ""))
             if not name and check_password(pw):
@@ -754,7 +823,7 @@ document.getElementById("a").addEventListener("change", function () {{
             u = users.check(name, pw) if name else None
             if u:
                 return self.send_json({"ok": True}, headers=self.cookie_header(u))
-            time.sleep(1.5)
+            wrong_password(self)
             return self.send_json({"error": "Wrong name or password" if name else "Wrong password"}, 401)
         if path == "/api/logout":
             return self.send_json({"ok": True}, headers={"Set-Cookie": "tm_session=; Path=/; Max-Age=0"})
@@ -787,8 +856,10 @@ document.getElementById("a").addEventListener("change", function () {{
         if path == "/api/password" and method == "POST" and not u["owner"]:
             data = json.loads(self.body(4096) or b"{}")
             cur, new = str(data.get("current", "")), str(data.get("new", ""))
+            if locked_out(self):
+                return self.send_json({"error": "Too many wrong passwords. Try again later."}, 429)
             if not users.check(u["name"], cur):
-                time.sleep(1.5)
+                wrong_password(self)
                 return self.send_json({"error": "Your current password isn't right."}, 400)
             if len(new) < 6:
                 return self.send_json({"error": "Use at least 6 characters for the new password."}, 400)
@@ -917,8 +988,10 @@ document.getElementById("a").addEventListener("change", function () {{
         if path == "/api/password" and method == "POST":
             data = json.loads(self.body(4096) or b"{}")
             cur, new = str(data.get("current", "")), str(data.get("new", ""))
+            if locked_out(self):
+                return self.send_json({"error": "Too many wrong passwords. Try again later."}, 429)
             if not check_password(cur):
-                time.sleep(1.5)
+                wrong_password(self)
                 return self.send_json({"error": "Your current password isn't right."}, 400)
             if len(new) < 8:
                 return self.send_json({"error": "Use at least 8 characters for the new password."}, 400)

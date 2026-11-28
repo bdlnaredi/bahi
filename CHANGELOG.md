@@ -2,6 +2,15 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.42.3 (28 November 2026)
+
+- **Security:**
+  - Wrong passwords: after 10 wrong tries from one address in 15 minutes, logins from there wait 15 minutes, and wrong tries are answered one at a time, so passwords can't be guessed quickly.
+  - A change can't be sent to Bahi from another website open in your browser.
+  - Bahi's pages can't be shown inside another site's frame (to trick you into tapping).
+  - Packed (compressed) uploads are only accepted from your Tally PC and can't unpack to more than 1 GB, so nobody can crash the server with one small file.
+  - Connections that stay silent for 5 minutes are closed, and the server no longer tells visitors which Python version it runs.
+
 ## 3.42.2 (28 November 2026)
 
 - **Vouchers → All:** the year and month chips now show how many vouchers there are, not a rupee total. That total added sales, purchases, receipts, payments and journals together, so it looked like sales but wasn't. Pick a tab (Sales, Receipt…) to see that kind's value for the year and each month; the Ledgers view does the same.
