@@ -382,6 +382,15 @@ When an invoice in Tally has an e-invoice (IRN) or an e-way bill, the invoice PD
 
 An e-way bill or e-invoice made in Tally after the invoice was already synced comes across at the next sync (the Tally PC reads the last 15 days' e-way bill and e-invoice details at every sync). For an older one, use **Tools → Send everything again** in Bahi Sync.
 
+### Is one needed? Bahi checks (Tally doesn't)
+
+Each sales invoice in the app shows an **e-Way Bill and e-Invoice check**: *Needed*, *Not needed* or *✓ Made*, with the reason. **Reports → e-Invoice and e-Way Bills** lists the month's bills that need one and have none, and the big bills that need neither. While you make a sales invoice in the app, a note under the total says the same.
+
+- **e-Way bill:** needed when the goods are worth more than the limit, with tax: ₹50,000 between states; within the state, the state's own limit (Rajasthan: ₹1,00,000 between cities; change it on that screen, for example to ₹2,00,000 for goods that stay within your city). Exempt, nil-rated and non-GST goods are left out of the value (CGST rule 138, Explanation 2), so a bill with only such goods needs no e-way bill at all, however big. Bahi goes by the tax actually charged on the bill. Bills for services, and invoices whose goods went on a delivery note, need none.
+- **e-Invoice:** only if your business issues them (over ₹5 crore turnover: Bahi assumes yes once any voucher in Tally has an IRN, or set it yourself), for tax invoices and notes to registered buyers and exports. A bill of supply (only exempt goods) and sales to unregistered buyers need none.
+
+It is a guide by the rules; ask your CA when unsure.
+
 ## Hindi in PDFs
 
 Party names, item names, addresses and narrations written in Hindi print correctly in invoice, voucher and ledger PDFs.

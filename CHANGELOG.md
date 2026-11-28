@@ -2,6 +2,14 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.42.0 (28 November 2026)
+
+- **Is an e-way bill or e-invoice needed?** Bahi now checks every sales invoice by the GST rules, since Tally doesn't:
+  - Exempt, nil-rated and non-GST goods are left out of the e-way bill value, so a bill with only such goods needs no e-way bill or e-invoice, however big. A mixed bill is judged on its taxable goods only. Bahi goes by the tax actually charged.
+  - The e-way bill limit is ₹50,000 between states and the state's own limit within it (Rajasthan ₹1,00,000), which you can change. Services, and invoices made against a delivery note, need none.
+  - E-invoices only for tax invoices and notes to registered buyers and exports, and only if your business issues them (automatic, or set yes/no).
+- Each sales voucher shows the check with its reason; **e-Invoice and e-Way Bills** lists what's needed and the big bills that need neither; and the sales invoice form says so under the total as you type.
+
 ## 3.41.0 (28 November 2026)
 
 - **Create Transaction:** the Create Entries button opens one list in Livekeeping's order, with new kinds of entry:

@@ -1045,3 +1045,10 @@ a.lrow, a.lrow * { text-decoration: none; color: inherit; }
 .tb .tbr.tot { font-weight: 700; background: var(--lk-chip); cursor: default; }
 .lrow .daybar { margin-top: 5px; }
 @media (min-width: 900px) { .rhub { grid-template-columns: 170px minmax(0, 1fr); } }
+/* e-way bill / e-invoice check */
+.gneed { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
+.gtag { flex: none; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 9px; background: var(--rule); color: var(--ink-2); white-space: nowrap; }
+.gtag.ok { background: var(--lk-chip); color: var(--lk-green-ink); }
+.gtag.bad { background: #fde7e5; color: #b3261e; }
+.gnote { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--lk-chip); font-size: 13px; color: var(--ink-2); }
+.gnote.need { background: #fff4e0; }

@@ -1142,10 +1142,19 @@ async function vGstr3b(month) {
 }
 
 /* ---------------------------------------------------------------- e-invoice and e-way bill status */
+/* is an e-way bill / e-invoice needed for this voucher, and has it one: Bahi's own check (Tally doesn't make it) */
+function gstNeedCard(n) {
+  const line = (label, need, has, why) => `<div class="gneed"><span class="gtag ${has ? "ok" : need ? "bad" : "no"}">${has ? "✓ Made" : need ? "Needed" : "Not needed"}</span>
+    <div><b>${label}</b><div class="meta">${h(why)}</div></div></div>`;
+  return `<section class="page"><div class="block-title">e-Way Bill and e-Invoice check</div><div class="info">
+    ${line("e-Way Bill", n.ewb, n.has_ewb, n.ewb_why)}${line("e-Invoice (IRN)", n.irn, n.has_irn, n.irn_why)}
+    <div class="meta" style="margin-top:6px">Bahi's check by the GST rules: exempt and nil-rated goods are left out of the value, and a bill with only such goods needs neither. Make them in Tally. <a href="#/einvoice">Limits and settings</a></div></div></section>`;
+}
 async function vEinvoice(month) {
   setTitle(true);
   if (!month) month = new Date().toISOString().slice(0, 7);
   const d = await api(cpath("einvoice", { month }));
+  const st = d.settings;
   const row = (r, note) => `<a class="row" href="#/voucher/${r.id}"><div class="main"><div class="name">${h(r.party || r.vtype)}</div>
     <div class="meta">${h(r.vtype)} ${h(r.number)}, ${fdate(r.date)}${r.gstin ? " · " + h(r.gstin) : ""}</div>${note ? `<div class="meta od">${note}</div>` : ""}</div>
     <div class="end"><b>${rupees(r.value)}</b></div></a>`;
@@ -1156,9 +1165,26 @@ async function vEinvoice(month) {
       <div class="bold ${d.need_ewb.length ? "out" : "in"}"><div class="label">Need an e-way bill</div><div class="big">${d.need_ewb.length}</div><div class="go">${d.with_ewb} have one</div></div></section>
     ${d.uses_einvoice ? `<div class="setgroup">Sales to registered buyers without an e-invoice (IRN)</div>
       <section class="page">${d.need_irn.map((r) => row(r, r.age > 25 ? `${r.age} days old: e-invoices must be made within 30 days of the invoice date (for turnover over ₹10 crore)` : "")).join("") || '<div class="empty">Every B2B sale has an e-invoice. 👍</div>'}</section>` : ""}
-    <div class="setgroup">Goods over ${rupees(d.ewb_limit)} without an e-way bill</div>
-    <section class="page">${d.need_ewb.map((r) => row(r, "")).join("") || '<div class="empty">None. 👍</div>'}</section>
-    <p class="hint" style="margin:0 4px 14px">From the e-invoice and e-way bill details Tally keeps on each voucher. ${d.uses_einvoice ? "E-invoice is checked because your company already has e-invoices in Tally." : "E-invoice isn't checked: no voucher in Tally has one, so your company may not need them (needed above ₹5 crore turnover)."} An e-way bill is listed for goods worth more than ${rupees(d.ewb_limit)}; some goods and short distances within a state don't need one. Check with your CA if unsure.</p>`;
+    <div class="setgroup">Sales that need an e-way bill and have none</div>
+    <section class="page">${d.need_ewb.map((r) => row(r, `<span style="color:var(--ink-3)">${h(r.ewb_why)}</span>`)).join("") || '<div class="empty">None. 👍</div>'}</section>
+    ${d.skip.length ? `<div class="setgroup">Big bills that need no e-way bill or e-invoice</div>
+      <section class="page">${d.skip.map((r) => row(r, `<span style="color:var(--ink-3)">${h(r.skip_ewb ? r.ewb_why : r.irn_why)}</span>`)).join("")}</section>` : ""}
+    <div class="setgroup">The rules Bahi uses</div>
+    <section class="page"><form class="form" id="einvset" style="padding-top:12px">
+      <p class="hint" style="margin:0"><b>e-Way bill</b>: when the goods are worth more than the limit, with tax: ${rupees(st.inter)} between states; within ${h(st.state || "your state")}, the state's own limit${(st.state || "").toLowerCase() === "rajasthan" ? " (₹1,00,000 between cities, ₹2,00,000 within one city)" : ""}. Exempt, nil-rated and non-GST goods (fresh produce, petrol, diesel, liquor and the like) are left out of the value, and a bill with only such goods needs no e-way bill at all. Services need none.</p>
+      <label>Limit within the state (₹)<input name="intra" type="number" min="1000" step="1000" inputmode="numeric" value="${st.intra}" placeholder="${st.intra_default}"><span class="hint">Usual for ${h(st.state || "most states")}: ${rupees(st.intra_default)}. Raise it if your state allows more for goods that stay within your city.</span></label>
+      <p class="hint" style="margin:0"><b>e-Invoice</b>: for businesses over ₹5 crore turnover, on tax invoices and notes to registered buyers and exports. A bill of supply (only exempt goods) and sales to unregistered buyers need none.</p>
+      <label>My business issues e-invoices<select name="einvoice"><option value="auto" ${st.einvoice === "auto" ? "selected" : ""}>Automatic: yes if any voucher in Tally has one${d.found_irn ? " (found)" : " (none found)"}</option>
+        <option value="yes" ${st.einvoice === "yes" ? "selected" : ""}>Yes</option><option value="no" ${st.einvoice === "no" ? "selected" : ""}>No</option></select></label>
+      <button class="btn primary" type="submit">Save</button><div class="msg" id="einvmsg" role="status"></div>
+      <p class="hint" style="margin:0">A guide by the GST rules (CGST rule 138 for e-way bills); Tally doesn't check this itself. Ask your CA if unsure.</p></form></section>`;
+  $("#einvset").onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await fetch(cpath("einv_settings"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ intra: e.target.intra.value, einvoice: e.target.einvoice.value }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $("#einvmsg").textContent = j.error || "Couldn't save."; return; }
+    toast("Saved."); vEinvoice(month).catch(fail);
+  };
   $("#mprev").onclick = () => { location.hash = `#/einvoice/${monthShift(month, -1)}`; };
   $("#mnext").onclick = () => { location.hash = `#/einvoice/${monthShift(month, 1)}`; };
 }
@@ -2737,6 +2763,7 @@ async function vVoucher(id) {
       return rows.length ? `<section class="page"><div class="block-title">${E.irn ? "e-Invoice" : ""}${E.irn && E.ewb_no ? " and " : ""}${E.ewb_no ? "e-Way Bill" : ""}</div>
         <div class="info">${rows.map(([k, v]) => `<div><span style="color:var(--ink-3)">${k}:</span> <b style="overflow-wrap:anywhere">${h(v)}</b></div>`).join("")}
         <div style="color:var(--ink-3)">${E.ewb_no ? "The PDF has the e-Way Bill as page 2." : ""}${E.qr ? " The PDF prints the signed QR code." : ""}</div></div></section>` : ""; })()}
+    ${d.gst_need ? gstNeedCard(d.gst_need) : ""}
     ${V.narration ? `<section class="page"><div class="block-title">Narration</div><div class="info" style="white-space:pre-line">${h(V.narration)}</div></section>` : ""}
     ${!V.balanced ? '<p class="note warn">This voucher\'s debits and credits did not match when it was synced.</p>' : ""}`;
   $("#vpdf").onclick = () => sharePdf(`/api/c/${S.cid}/voucher_pdf/${id}`, `${V.vtype} ${V.number}`, V.party, V.base === "Sales");
@@ -3686,6 +3713,18 @@ async function vNewEntry(kind) {
       const ln = (l, v) => `<div style="display:flex;justify-content:space-between"><span>${l}</span><span>${v}</span></div>`;
       $("#itot").innerHTML = ln("Items", rupees(itemsTotal)) + (other ? ln("Other charges", (other < 0 ? "−" : "") + rupees(Math.abs(other))) : "") + (igst ? ln("IGST", rupees(tax)) : ln("CGST", rupees(tax / 2)) + ln("SGST", rupees(tax / 2)))
         + (ro ? ln("Round off", `${ro > 0 ? "+" : "−"}${nf2.format(Math.abs(ro))}`) : "") + ln(`<b>${what} total</b>`, `<b>${rupees(total)}</b>`);
+      if (f.gst_rules) {          // will this bill need an e-way bill / e-invoice? (exempt goods left out, as the rules say)
+        let goods = 0, taxed = 0;
+        $("#items").querySelectorAll(".irow").forEach((r) => {
+          const a = r2(+r.querySelector("[name=amount]").value || 0), g = +r.querySelector("[name=gst]").value || 0;
+          if (g > 0) { goods += a * (1 + g / 100); taxed += a; }
+        });
+        const R = f.gst_rules, lim = igst ? R.inter : R.intra, any = $("#items").querySelector("[name=item]").value;
+        const ewb = taxed > 0.5 && goods > lim, irn = kind === "sales" && R.einvoice && taxed > 0.5 && !!(f.party_info[form.party.value] || {}).gstin;
+        $("#itot").innerHTML += any ? `<div class="gnote ${ewb || irn ? "need" : ""}">${taxed < 0.5 && total > 0
+          ? "Only exempt or nil-rated goods: no e-way bill or e-invoice needed."
+          : `${ewb ? `<b>e-Way bill needed</b>: goods ${rupees(goods)} with tax, over ${rupees(lim)}.` : `No e-way bill needed (goods ${rupees(goods)}${goods < total - 1 ? ", exempt goods left out" : ""}; limit ${rupees(lim)}).`}${irn ? " <b>e-Invoice needed</b> (registered buyer)." : ""}`}${ewb || irn ? " Make them in Tally after the bill gets there." : ""}</div>` : "";
+      }
     };
     const add = () => {
       const row = document.createElement("div"); row.className = "irow";

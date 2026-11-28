@@ -55,7 +55,15 @@ def _row(r):
 # ---------------------------------------------------------------- form data
 def form(cid, kind):
     if kind in invoice.INV:
-        return invoice.form(cid, kind)
+        f = invoice.form(cid, kind)
+        if kind in ("sales", "dnote"):
+            import gstr
+            st = gstr.einv_settings(cid)
+            with store.conn() as c:
+                found = c.execute("""SELECT COUNT(*) FROM voucher WHERE company_id=? AND extra LIKE '%"irn"%'""", (cid,)).fetchone()[0] > 0
+            f["gst_rules"] = {"inter": st["inter"], "intra": st["intra"],
+                              "einvoice": st["einvoice"] == "yes" or (st["einvoice"] == "auto" and found)}
+        return f
     if kind == "party":
         with store.conn() as c:
             groups = [r["name"] for r in c.execute(

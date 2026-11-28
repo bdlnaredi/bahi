@@ -56,7 +56,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.41.0"
+APP_VERSION = "3.42.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -1173,6 +1173,17 @@ document.getElementById("a").addEventListener("change", function () {{
                     return self.send_json({"error": str(e)}, 400)
             return self.send_json({"codes": barcodes.codes(co["name"])})
 
+        mp = re.match(r"^/api/c/(\d+)/einv_settings$", path)
+        if mp and method == "POST":
+            if not (self.user or {}).get("owner") and not users.can(self.user, "accounts"):
+                return self.send_json({"error": "not allowed"}, 403)
+            if not self.allowed(int(mp.group(1)), "einvoice", q, None):
+                return self.send_json({"error": "not allowed"}, 403)
+            data = json.loads(self.body(4096) or b"{}")
+            try:
+                return self.send_json(gstr.set_einv(int(mp.group(1)), data.get("intra"), data.get("einvoice")))
+            except (TypeError, ValueError) as e:
+                return self.send_json({"error": str(e) or "Enter a number."}, 400)
         mp = re.match(r"^/api/c/(\d+)/stockmin$", path)
         if mp and method == "POST":
             if not self.allowed(int(mp.group(1)), "stock", q, None):
@@ -1491,6 +1502,11 @@ document.getElementById("a").addEventListener("change", function () {{
             out = store.daybook(cid, f, t, q.get("type", ""), q.get("offset", 0), unquote(q.get("sub", "")))
         elif what == "voucher" and arg:
             out = store.voucher(cid, int(arg))
+            if out and users.can(u, "accounts"):
+                try:
+                    out["gst_need"] = gstr.voucher_need(cid, int(arg))
+                except Exception:          # a guide only: never stop the voucher from opening
+                    out["gst_need"] = None
         elif what == "a_parties":
             out = store.analysis_parties(cid, q.get("kind", "sales"), f, t)
         elif what == "a_items":
