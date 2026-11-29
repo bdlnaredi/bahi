@@ -258,6 +258,16 @@ Last-year comparisons need last year's vouchers on the server. If they show *not
 
 Ledger, Vouchers, Dues, Sales by day and every Sales analysis tab have an **Excel** button. It downloads a `.csv` file of what's on screen, which opens in Excel, Google Sheets or WPS on the phone.
 
+## Changed in Tally
+
+Bahi keeps a copy of every voucher. When a voucher it already has comes back **edited** in Tally (amount, party, date, items, ledgers or narration changed), **cancelled**, or no longer comes back because it was **deleted**, it's listed in **Reports → Changed in Tally** (owner only) with exactly what changed: the old value crossed out, the new one next to it. A deleted voucher shows what it held. A voucher saved again with nothing changed (when an e-invoice or e-way bill is added, say) isn't listed.
+
+Home shows a red notice while there are changes you haven't looked at; **Mark as seen** clears it. With Telegram set up, you also get a message after the sync that found them (Settings → Telegram: on or off, and from how many days old, so correcting today's bills straight away doesn't alert). Tally doesn't record who made a change, so Bahi shows the time between the two syncs instead.
+
+## Entries without internet
+
+On the phone, entries can be made with no internet (or with the server off): the entry forms are saved with the offline copy (Settings → Offline copy), or whenever you open one. Saving keeps the entry on the phone, a bar at the top says how many are waiting, and **Entries from phone** lists them under *Waiting on this phone*. They're sent by themselves as soon as the server can be reached (when the phone comes back online, when the app opens, and every minute), or tap **Send now**. Each carries its own id, so an entry is never taken twice even if the connection drops while sending. If the server refuses one (the party was renamed in Tally meanwhile, say), it stays with the reason: delete it and make it again. A bill photo can't be added without internet.
+
 ## Telegram summary and alerts
 
 <img src="images/telegram.png" width="260" align="right" alt="Telegram settings">

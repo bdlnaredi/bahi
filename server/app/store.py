@@ -59,6 +59,9 @@ CREATE TABLE IF NOT EXISTS ledger_at(company_id INT, day TEXT, ledger TEXT, clos
 CREATE TABLE IF NOT EXISTS unsent(company_id INT, guid TEXT, alterid INT, date TEXT, seen REAL, times INT DEFAULT 1,
   PRIMARY KEY(company_id, guid));
 CREATE TABLE IF NOT EXISTS heal(company_id INT, month TEXT, at REAL, diff REAL, PRIMARY KEY(company_id, month));
+CREATE TABLE IF NOT EXISTS tchange(id INTEGER PRIMARY KEY, company_id INT, at REAL, prev_sync REAL, kind TEXT, guid TEXT,
+  vid INT, date TEXT, vtype TEXT, number TEXT, party TEXT, amount REAL, diff TEXT, alerted INT DEFAULT 0, seen INT DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_tc ON tchange(company_id, at);
 CREATE TABLE IF NOT EXISTS stock_at(company_id INT, day TEXT, item TEXT, qty REAL, value REAL, PRIMARY KEY(company_id, day, item));
 CREATE TABLE IF NOT EXISTS bill(company_id INT, kind TEXT, party TEXT, ref TEXT, date TEXT, due TEXT, amount REAL);
 CREATE INDEX IF NOT EXISTS ix_b ON bill(company_id, kind, party);
@@ -642,6 +645,161 @@ def merge_einv(company, einv):
     return n
 
 
+# ---------------------------------------------------------------- vouchers changed or deleted in Tally
+# Every voucher in Tally carries an AlterID that goes up each time it is saved again. When a sync brings a voucher
+# Bahi already holds with a higher AlterID, it was edited in Tally; when a voucher Bahi holds is no longer in Tally
+# (and the month came back complete, see check_complete), it was deleted. What changed is worked out by comparing the
+# stored copy with the new one; a save that changed nothing Bahi shows (an e-invoice or e-way bill added, say) is
+# not counted.
+def _inr(n):
+    n = round(abs(n or 0))
+    s = str(int(n))
+    if len(s) > 3:
+        head, tail = s[:-3], s[-3:]
+        parts = []
+        while len(head) > 2:
+            parts.insert(0, head[-2:])
+            head = head[:-2]
+        s = ",".join(([head] if head else []) + parts) + "," + tail
+    return "₹" + s
+
+
+def _qs(q, unit):
+    return (f"{abs(q or 0):,.3f}".rstrip("0").rstrip(".") + (f" {unit}" if unit else "")).strip()
+
+
+def _summary_db(c, row):
+    lines = {}
+    for t in ("vline", "vline_np"):
+        for r in c.execute(f"SELECT ledger, amount FROM {t} WHERE voucher_id=?", (row["id"],)):
+            lines[r["ledger"]] = round(lines.get(r["ledger"], 0) + r["amount"], 2)
+    items = []
+    for t in ("vitem", "vitem_np"):
+        items += [(r["item"], round(abs(r["qty"] or 0), 3), r["unit"] or "", round(abs(r["rate"] or 0), 2), round(abs(r["amount"] or 0), 2))
+                  for r in c.execute(f"SELECT item, qty, unit, rate, amount FROM {t} WHERE voucher_id=?", (row["id"],))]
+    return {"date": row["date"], "vtype": row["vtype"], "number": row["number"] or "", "party": row["party"] or "",
+            "amount": round(abs(row["amount"] or 0), 2), "narration": row["narration"] or "", "status": row["status"] or "",
+            "lines": lines, "items": sorted(items)}
+
+
+def _summary_new(v):
+    lines = {}
+    for ln, a in v["lines"]:
+        lines[ln] = round(lines.get(ln, 0) + a, 2)
+    items = [(i["item"], round(abs(i["qty"] or 0), 3), i["unit"] or "", round(abs(i["rate"] or 0), 2), round(abs(i["amount"] or 0), 2))
+             for i in v["items"]]
+    return {"date": v["date"], "vtype": v["vtype"], "number": v["number"] or "", "party": v["party"] or "",
+            "amount": round(abs(v["amount"] or 0), 2), "narration": v["narration"] or "", "status": v.get("status", "") or "",
+            "lines": {k: a for k, a in lines.items() if abs(a) > 0.004}, "items": sorted(items)}
+
+
+def _fd(d):
+    try:
+        return date.fromisoformat(d).strftime("%d %b %Y")
+    except (TypeError, ValueError):
+        return d or ""
+
+
+def _diff(a, b):
+    """What changed between two copies of a voucher, in words: [[what, before, after]]."""
+    out = []
+    if a["status"] != b["status"]:
+        out.append(["Status", a["status"].capitalize() or "Active", b["status"].capitalize() or "Active"])
+    for k, label in (("vtype", "Voucher type"), ("number", "Voucher no."), ("date", "Date"), ("party", "Party")):
+        if a[k] != b[k]:
+            out.append([label, _fd(a[k]) if k == "date" else a[k] or "(none)", _fd(b[k]) if k == "date" else b[k] or "(none)"])
+    if abs(a["amount"] - b["amount"]) >= 0.5:
+        out.append(["Amount", _inr(a["amount"]), _inr(b["amount"])])
+    ia, ib = {}, {}
+    for i in a["items"]:
+        ia.setdefault(i[0], []).append(i)
+    for i in b["items"]:
+        ib.setdefault(i[0], []).append(i)
+    show = lambda rows: "; ".join(f"{_qs(q, u)} @ {_inr(r) if r >= 1 else '₹' + str(r)} = {_inr(amt)}" for _, q, u, r, amt in rows)
+    for name in sorted(set(ia) | set(ib)):
+        x, y = ia.get(name, []), ib.get(name, [])
+        if [r[1:] for r in x] != [r[1:] for r in y]:
+            out.append([f"Item {name}", show(x) if x else "(not there)", show(y) if y else "(removed)"])
+    for led in sorted(set(a["lines"]) | set(b["lines"])):
+        if led in (a["party"], b["party"]):
+            continue
+        p, q = a["lines"].get(led, 0), b["lines"].get(led, 0)
+        if abs(p - q) >= 0.5:
+            dc = lambda n: f"{_inr(n)} {'Dr' if n > 0 else 'Cr'}" if abs(n) >= 0.5 else "(not there)"
+            out.append([f"Ledger {led}", dc(p), dc(q) if abs(q) >= 0.5 else "(removed)"])
+    if a["narration"].strip() != b["narration"].strip():
+        out.append(["Narration", a["narration"].strip() or "(none)", b["narration"].strip() or "(none)"])
+    return out
+
+
+def _changes_before(c, cid, where, args, incoming, bases):
+    """Before a sync replaces vouchers: which stored ones come back edited, or don't come back (deleted)."""
+    old = [dict(r) for r in c.execute(f"""SELECT id, guid, date, vtype, number, party, amount, narration, status, alterid
+        FROM voucher WHERE company_id=? AND guid<>'' AND ({where})""", [cid] + args)]
+    found = []
+    for r in old:
+        v = incoming.get(r["guid"])
+        if v is None:
+            s = _summary_db(c, r)
+            what = [[f"Item {i[0]}", f"{_qs(i[1], i[2])} @ {_inr(i[3])} = {_inr(i[4])}", ""] for i in s["items"][:12]] or \
+                   [[f"Ledger {k}", f"{_inr(a)} {'Dr' if a > 0 else 'Cr'}", ""] for k, a in list(s["lines"].items())[:8]]
+            if s["narration"]:
+                what.append(["Narration", s["narration"], ""])
+            found.append(("deleted", r, None, what))
+            continue
+        na = v.get("alterid", 0) or 0
+        if not (r["alterid"] and na and na != r["alterid"]):
+            continue
+        d = _diff(_summary_db(c, r), _summary_new(v))
+        if not d:
+            continue                  # saved again with nothing Bahi shows changed (an IRN or e-way bill added, say)
+        kind = "cancelled" if (v.get("status") or "") == "cancelled" and (r["status"] or "") != "cancelled" else "edited"
+        found.append((kind, r, v, d))
+    return found
+
+
+def _changes_save(c, cid, found, prev_sync):
+    now = time.time()
+    dels = [f for f in found if f[0] == "deleted"]
+    if len(dels) > 100:               # a whole period removed at once: one line, not hundreds
+        amt = sum(abs(f[1]["amount"] or 0) for f in dels)
+        days = sorted(f[1]["date"] for f in dels)
+        c.execute("""INSERT INTO tchange(company_id, at, prev_sync, kind, guid, vid, date, vtype, number, party, amount, diff)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""", (cid, now, prev_sync, "bulk", "", None, days[0], "", "",
+                                              f"{len(dels)} vouchers", amt,
+                                              json.dumps([["Dates", f"{_fd(days[0])} to {_fd(days[-1])}", ""]])))
+        found = [f for f in found if f[0] != "deleted"]
+    for kind, r, v, d in found[:500]:
+        nv = v or r
+        vid = None
+        if v is not None:
+            x = c.execute("SELECT id FROM voucher WHERE company_id=? AND guid=?", (cid, v["guid"])).fetchone()
+            vid = x["id"] if x else None
+        c.execute("""INSERT INTO tchange(company_id, at, prev_sync, kind, guid, vid, date, vtype, number, party, amount, diff)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""", (cid, now, prev_sync, kind, r["guid"], vid, nv["date"], nv["vtype"],
+                                              nv["number"] or "", nv["party"] or "", abs(nv["amount"] or 0), json.dumps(d)))
+
+
+def tally_changes(cid, kind="", d_from=None, d_to=None, limit=300):
+    with conn() as c:
+        # link edited ones to the voucher as it is now (its id changes with each sync)
+        rows = _rows(c, """SELECT t.*, (SELECT id FROM voucher v WHERE v.company_id=t.company_id AND v.guid=t.guid AND t.guid<>'') cur
+            FROM tchange t WHERE t.company_id=? AND (?='' OR t.kind=?) ORDER BY t.at DESC, t.id DESC LIMIT ?""",
+                     (cid, kind, kind, limit))
+        counts = {r["kind"]: r["n"] for r in c.execute("SELECT kind, COUNT(*) n FROM tchange WHERE company_id=? GROUP BY kind", (cid,))}
+        unseen = c.execute("SELECT COUNT(*) FROM tchange WHERE company_id=? AND seen=0", (cid,)).fetchone()[0]
+    for r in rows:
+        r["diff"] = json.loads(r["diff"] or "[]")
+        r["vid"] = r.pop("cur")
+    return {"changes": rows, "counts": counts, "unseen": unseen}
+
+
+def tally_changes_seen(cid):
+    with _lock, conn() as c:
+        c.execute("UPDATE tchange SET seen=1 WHERE company_id=? AND seen=0", (cid,))
+    return {"ok": True}
+
+
 def ingest(company, d_from, d_to, alt_vch, alt_mst, groups, vtypes, ledgers, stock, vouchers,
            bills_rec=None, bills_pay=None, info=None, ledger_x=None, stock_x=None, months=None, guids=None, stock_at=None,
            stock_godown=None, ledger_at=None):
@@ -697,6 +855,23 @@ def ingest(company, d_from, d_to, alt_vch, alt_mst, groups, vtypes, ledgers, sto
                  stock_x.get(s["name"], {}).get("gst"), stock_x.get(s["name"], {}).get("reorder"),
                  stock_x.get(s["name"], {}).get("minorder"))
                 for s in stock])
+
+        prev = c.execute("SELECT last_sync FROM company WHERE id=?", (cid,)).fetchone()
+        prev_sync = prev["last_sync"] if prev else None
+        if guids is not None:
+            gset0 = set(guids)
+            spans = [(d_from, d_to)]
+            old_where, old_args = (" OR ".join(["guid IN (" + ",".join("?" for _ in guids[i:i + 400]) + ")"
+                                                for i in range(0, len(guids), 400)]) or "0"), list(guids)
+        else:
+            gset0 = None
+            spans = [_month_range(m, d_from, d_to) for m in months] if months is not None else [(d_from, d_to)]
+            spans = [(a, b) for a, b in spans if a <= b]
+            old_where = " OR ".join("date BETWEEN ? AND ?" for _ in spans) or "0"
+            old_args = [x for ab in spans for x in ab]
+        incoming = {v["guid"]: v for v in vouchers if v.get("guid") and any(a <= v["date"] <= b for a, b in spans)
+                    and (gset0 is None or v["guid"] in gset0)}
+        found = _changes_before(c, cid, old_where, old_args, incoming, bases) if prev_sync else []
 
         if guids is not None:
             # only the vouchers that changed: drop their old copies (and deleted ones), then add what Tally sent
@@ -755,6 +930,9 @@ def ingest(company, d_from, d_to, alt_vch, alt_mst, groups, vtypes, ledgers, sto
                 c.executemany("INSERT INTO vbill VALUES(?,?,?,?,?,?)",
                               [(vid, b["ledger"], b["name"], b["type"], round(b["amount"], 2), b["days"])
                                for b in v.get("bills", [])])
+
+        if found:
+            _changes_save(c, cid, found, prev_sync)
 
         if bills_rec is not None or bills_pay is not None or not partial:
             source = "vouchers"

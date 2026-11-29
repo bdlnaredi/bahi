@@ -1068,3 +1068,21 @@ a.lrow, a.lrow * { text-decoration: none; color: inherit; }
   .rhub { min-height: 520px; }
   .lrow, .vrow, .icard, .pcard { padding-left: 18px; padding-right: 18px; }
 }
+/* Changed in Tally */
+.tcard { padding: 12px 14px; }
+.tclink { display: block; text-decoration: none; color: var(--ink); }
+.tchead { display: flex; align-items: center; gap: 8px; }
+.tchead .amt { margin-left: auto; font-weight: 600; }
+.gtag.amb { background: #fff1d6; color: #8a5a00; }
+.newdot { width: 8px; height: 8px; border-radius: 50%; background: #e03a2f; flex: none; }
+.tcdiff { margin-top: 8px; border-top: 1px solid var(--lk-line); padding-top: 6px; display: grid; gap: 5px; }
+.tcl { display: grid; grid-template-columns: minmax(90px, 34%) minmax(0, 1fr); gap: 8px; font-size: 13.5px; }
+.tcl .w { color: var(--ink-3); overflow-wrap: anywhere; }
+.tcl s { color: var(--ink-3); }
+.tcl b { font-weight: 600; }
+.tcwarn { background: #fdecea !important; }
+/* entries waiting on this phone */
+.outboxbar { background: #fff4e0; border-bottom: 1px solid #f1d9a8; text-align: center; font-size: 13.5px; padding: 7px 12px; }
+.outboxbar a { color: #7a4d00; text-decoration: none; font-weight: 600; }
+.obox .entry { border-left: 3px solid #f4b740; }
+.tcard .meta { font-size: 13px; color: var(--ink-3); margin-top: 2px; }

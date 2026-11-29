@@ -51,6 +51,7 @@ To reach Bahi away from home, use Cloudflare Tunnel or Tailscale. The **[install
   - cash and bank book.
 - **Bank reconciliation:** upload a bank statement (Excel or CSV) to see what matches, what the bank hasn't shown yet, and what's missing in Tally.
 - **Sales analysis:** customers and items against last year, item margins, and slow-moving stock.
+- **Changed in Tally:** vouchers edited, cancelled or deleted in Tally after Bahi had them, with exactly what changed, and a Telegram alert.
 - **Excel downloads** of ledgers, vouchers, dues and analysis.
 - **Several companies:** every company open in Tally. Tap the company name to switch.
 
@@ -72,6 +73,7 @@ To reach Bahi away from home, use Cloudflare Tunnel or Tailscale. The **[install
 - **New stock items:** name, group, unit, HSN, GST rate and barcode.
 - **New parties:** customers and suppliers with GSTIN, state, mobile, address and credit days.
 - **Barcodes:** scan to give items their barcodes, then scan items straight into a bill. Each scan beeps.
+- **Entries without internet:** make entries on the phone with no internet or the server off; they're sent by themselves when it's back, never twice.
 - **Staff logins:** each person sees only what you allow, and their entries wait for your approval.
 
 ### Running it

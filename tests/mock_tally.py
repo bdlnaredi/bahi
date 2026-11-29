@@ -471,7 +471,10 @@ def apply_edit():
     VOUCHERS.append(newv)
     victim = next(v for v in VOUCHERS if v["kind"] == "acct" and v["type"] == "Payment" and v["date"].month == 7)
     VOUCHERS.remove(victim)
-    return target["date"], newv["date"], victim["date"]
+    # saved again with nothing changed (as when an e-invoice is made): only its AlterID moves
+    same = next(v for v in VOUCHERS if v["kind"] == "acct" and v["type"] == "Receipt" and v["date"].month == 7)
+    same["alterid"] = top + 3
+    return target["date"], newv["date"], victim["date"], same["date"]
 
 
 IMPORTED = []

@@ -57,7 +57,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.42.3"
+APP_VERSION = "3.43.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -279,9 +279,11 @@ class Handler(BaseHTTPRequestHandler):
                 for k in ("chat_id", "time"):
                     if k in data:
                         s[k] = str(data[k]).strip()
-                for k in ("daily", "alerts", "stock_alerts", "questions"):
+                for k in ("daily", "alerts", "stock_alerts", "questions", "change_alerts"):
                     if k in data:
                         s[k] = bool(data[k])
+                if "change_days" in data:
+                    s["change_days"] = max(0, min(365, int(float(data["change_days"] or 0))))
                 if "alert_min" in data:
                     s["alert_min"] = max(0, float(data["alert_min"] or 0))
                 if data.get("off"):
@@ -659,6 +661,7 @@ document.getElementById("a").addEventListener("change", function () {{
                 shutil.rmtree(d, ignore_errors=True)
             threading.Thread(target=notify.alert_new_receipts, daemon=True).start()
             threading.Thread(target=notify.alert_stock, daemon=True).start()
+            threading.Thread(target=notify.alert_changes, daemon=True).start()
             return self.send_json(res)
         self.send_json({"error": "not found"}, 404)
 
@@ -1246,6 +1249,11 @@ document.getElementById("a").addEventListener("change", function () {{
                     return self.send_json({"error": str(e)}, 400)
             return self.send_json({"codes": barcodes.codes(co["name"])})
 
+        mp = re.match(r"^/api/c/(\d+)/tchanges_seen$", path)
+        if mp and method == "POST":
+            if not (self.user or {}).get("owner"):
+                return self.send_json({"error": "not allowed"}, 403)
+            return self.send_json(store.tally_changes_seen(int(mp.group(1))))
         mp = re.match(r"^/api/c/(\d+)/einv_settings$", path)
         if mp and method == "POST":
             if not (self.user or {}).get("owner") and not users.can(self.user, "accounts"):
@@ -1559,6 +1567,8 @@ document.getElementById("a").addEventListener("change", function () {{
                                  ids, q.get("flt", ""))
         elif what == "vmonths":
             out = store.voucher_months(cid, q.get("type", ""), f, t)
+        elif what == "tchanges":
+            out = store.tally_changes(cid, q.get("kind", ""))
         elif what == "tb":
             out = lkreports.trial_balance(cid)
         elif what == "expenses":

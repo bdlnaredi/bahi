@@ -75,6 +75,8 @@ const HI = {
   "Stock Reports": "स्टॉक रिपोर्ट", "GST Reports": "जीएसटी रिपोर्ट", "More": "और", "Create Transaction": "एंट्री बनाएँ", "Credit Note": "क्रेडिट नोट",
   "Debit Note": "डेबिट नोट", "Delivery Note": "डिलीवरी नोट", "Receipt Note": "रसीद नोट", "Purchase Order": "खरीद ऑर्डर", "Stock Journal": "स्टॉक जर्नल",
   "Physical Stock": "भौतिक स्टॉक", "Party": "पार्टी", "Quotation": "कोटेशन",
+  "Changed in Tally": "Tally में बदला गया", "Edited": "बदला गया", "Deleted": "हटाया गया", "Cancelled": "रद्द",
+  "Waiting on this phone": "इस फ़ोन पर रुकी हुई", "Send now": "अभी भेजें", "Delete": "हटाएँ",
 };
 const HI_ATTR = { "Search items": "आइटम खोजें", "Find an item": "आइटम खोजें", "Search": "खोजें", "Search ledgers": "लेजर खोजें", "Search vouchers": "वाउचर खोजें" };
 

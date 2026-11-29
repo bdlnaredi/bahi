@@ -43,6 +43,7 @@ def conn():
     c.row_factory = sqlite3.Row
     c.execute("""CREATE TABLE IF NOT EXISTS entry(id INTEGER PRIMARY KEY, uid TEXT, company TEXT, kind TEXT, data TEXT,
         status TEXT, by TEXT, created REAL, approved_by TEXT, sent REAL, done REAL, error TEXT, tries INT DEFAULT 0)""")
+    c.execute("CREATE INDEX IF NOT EXISTS ix_entry_uid ON entry(uid)")
     return c
 
 
@@ -337,6 +338,16 @@ def create(cid, kind, data, user):
     co = next((x for x in store.companies() if x["id"] == cid), None)
     if not co:
         raise ValueError("Company not found.")
+    # an entry made on the phone without internet carries its own id: sent twice (the answer lost on the way back),
+    # it is still only one entry
+    uid = str(data.get("client_id") or "")
+    if re.fullmatch(r"[0-9a-f]{32}", uid):
+        with conn() as c:
+            had = c.execute("SELECT id FROM entry WHERE uid=?", (uid,)).fetchone()
+        if had:
+            return get(had["id"])
+    else:
+        uid = uuid.uuid4().hex
     d = clean(cid, kind, data)
     ph = str(data.get("photo") or "")
     if re.match(r"^[0-9a-f]{32}$", ph) and os.path.exists(photo_path(ph)):
@@ -344,7 +355,7 @@ def create(cid, kind, data, user):
     direct = user["owner"] or "e_direct" in user["perms"]
     with conn() as c:
         cur = c.execute("""INSERT INTO entry(uid, company, kind, data, status, by, created, approved_by)
-            VALUES(?,?,?,?,?,?,?,?)""", (uuid.uuid4().hex, co["name"], kind, json.dumps(d),
+            VALUES(?,?,?,?,?,?,?,?)""", (uid, co["name"], kind, json.dumps(d),
                                          "queued" if direct else "approval", user["name"] or "Owner", time.time(),
                                          (user["name"] or "Owner") if direct else ""))
         new_id = cur.lastrowid

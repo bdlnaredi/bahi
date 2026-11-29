@@ -16,6 +16,7 @@ _lock = threading.Lock()
 
 DEFAULTS = {"token": "", "chat_id": "", "daily": True, "time": "09:00", "alert_min": 50000,
             "alerts": True, "last_daily": "", "alerted": [], "stock_alerts": True, "stock_state": {}, "questions": True,
+            "change_alerts": True, "change_days": 1,
             "offset": 0}
 
 
@@ -39,7 +40,8 @@ def public(s):
     return {"configured": bool(s["token"] and s["chat_id"]), "has_token": bool(s["token"]),
             "chat_id": s["chat_id"], "daily": s["daily"], "time": s["time"],
             "alert_min": s["alert_min"], "alerts": s["alerts"], "stock_alerts": s["stock_alerts"],
-            "questions": s.get("questions", True)}
+            "questions": s.get("questions", True), "change_alerts": s.get("change_alerts", True),
+            "change_days": s.get("change_days", 1)}
 
 
 def _call(token, method, params, timeout=15):
@@ -212,6 +214,37 @@ def alert_stock():
         s2 = load()
         s2["stock_state"] = new_state      # an item that recovers can alert again next time
         save(s2)
+
+
+def alert_changes():
+    """After a sync: vouchers edited, cancelled or deleted in Tally since the last sync. Only vouchers dated at least
+    `change_days` days back (0: every voucher), so correcting a bill made a moment ago doesn't alert."""
+    s = load()
+    on = s["token"] and s["chat_id"] and s.get("change_alerts", True)
+    cut = (date.today() - timedelta(days=int(s.get("change_days", 1) or 0))).isoformat()
+    for co in store.companies():
+        with store.conn() as c:
+            rows = [dict(r) for r in c.execute("""SELECT id, kind, date, vtype, number, party, amount, diff FROM tchange
+                WHERE company_id=? AND alerted=0 ORDER BY id""", (co["id"],))]
+        if not rows:
+            continue
+        send_rows = [r for r in rows if r["kind"] == "bulk" or (r["date"] or "") <= cut]
+        if on and send_rows:
+            word = {"edited": "Edited", "deleted": "Deleted", "cancelled": "Cancelled", "bulk": "Removed"}
+            parts = []
+            for r in send_rows[:10]:
+                head = f"<b>{word.get(r['kind'], r['kind'])}</b>: {_esc(r['vtype'])} {_esc(r['number'])}, {_esc(r['party'])}, {_inr(r['amount'])} ({r['date']})"
+                lines = [f"  {_esc(a)}: {_esc(b)}" + (f" → {_esc(c_)}" if c_ else "") for a, b, c_ in json.loads(r["diff"] or "[]")[:4]]
+                parts.append("\n".join([head] + lines))
+            more = f"\n…and {len(send_rows) - 10} more" if len(send_rows) > 10 else ""
+            try:
+                send(f"<b>Changed in Tally</b> - {_esc(co['name'])}\n\n" + "\n\n".join(parts) + more
+                     + "\n\nSee Reports → Changed in Tally.", s)
+            except Exception as e:
+                print("telegram change alert failed:", e)
+                return
+        with store._lock, store.conn() as c:
+            c.executemany("UPDATE tchange SET alerted=1 WHERE id=?", [(r["id"],) for r in rows])
 
 
 def _loop():

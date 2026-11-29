@@ -2,6 +2,11 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.43.0 (29 November 2026)
+
+- **Changed in Tally:** Bahi now notices when a voucher it already has is edited, cancelled or deleted in Tally, and lists it under Reports → Changed in Tally with exactly what changed (old value crossed out, new one next to it); a deleted voucher shows what it held. Saving a voucher again with nothing changed (adding an e-invoice, say) doesn't count. Home shows a red notice until you've looked, and Telegram sends an alert after the sync that found them (Settings → Telegram: on or off, and from how many days old, so correcting today's bills doesn't alert). Owner only.
+- **Entries without internet:** on the phone, entries can be made with no internet or with the server off. They wait on the phone (a bar at the top shows how many) and are sent by themselves as soon as the server can be reached, or with Send now. An entry is never taken twice, even if the connection drops while sending. The offline copy now also saves the entry forms.
+
 ## 3.42.3 (28 November 2026)
 
 - **Security:**

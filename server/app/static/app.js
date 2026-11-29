@@ -186,6 +186,7 @@ async function downloadOffline(onProgress = () => {}) {
       ["sales", "purchase"].forEach((kind) => add("a_parties", periods.map((p) => ({ kind, ...p }))));
       add("a_items", periods); add("a_years", [{}]); add("a_slow", [30, 60, 90, 180].map((days) => ({ days })));
       add("daybook", periods.map((p) => ({ type: "", ...p }))); add("vouchers", periods);
+
       const yearAgo = iso(new Date(Date.now() - 365 * 864e5));
       core.push({ what: "voucher_ids", params: { from: yearAgo, to: iso(new Date()) } });
       const res = await run(c.id, core);
@@ -200,6 +201,14 @@ async function downloadOffline(onProgress = () => {}) {
       groups.forEach((name) => more.push({ what: "group", params: { name } }));
       ids.forEach((id) => more.push({ what: "voucher", arg: id, params: {} }));
       await run(c.id, more);
+    }
+    // the entry forms of each company, so entries can be made without internet
+    for (const c of S.companies) for (const kind of entryKinds()) {
+      try {
+        const p = pathFor(c.id, "entry_form", { kind });
+        const r = await fetch(p, { credentials: "same-origin" });
+        if (r.ok && !r.headers.get("X-From-Cache")) await save(p, await r.json());
+      } catch (e) {}
     }
     const info = { at: Date.now(), items: done };
     try { localStorage.setItem("offline", JSON.stringify(info)); } catch (e) {}
@@ -408,7 +417,7 @@ function loading() { view.innerHTML = '<div class="skeleton"></div><div class="s
 function setTitle(back) {
   $("#back").hidden = !back;
   const tab = (location.hash.split("/")[1] || "home").split("?")[0];
-  const map = { "": "home", whatsnew: "reports", gstr: "reports", compare: "reports", reorder: "reports", profit: "reports", quotes: "reports", quote: "reports", duedates: "dues", reminders: "dues", ledger: "parties", group: "parties", item: "stock", daybook: "reports", voucher: "vouchers", pl: "reports", gst: "reports", check: "reports", settings: "reports", analysis: "reports", bs: "reports", dash: "reports", tb: "reports", expenses: "reports", top: "reports", so: "reports", cashbook: "reports", collect: "dues", entries: "reports", new: "home", day: "reports", sales: "reports", stock: "stock", groups: "reports", godowns: "stock", brs: "reports", count: "stock", reorder: "stock" };
+  const map = { "": "home", whatsnew: "reports", gstr: "reports", compare: "reports", reorder: "reports", profit: "reports", quotes: "reports", quote: "reports", duedates: "dues", reminders: "dues", ledger: "parties", group: "parties", item: "stock", daybook: "reports", voucher: "vouchers", pl: "reports", gst: "reports", check: "reports", settings: "reports", analysis: "reports", bs: "reports", dash: "reports", tb: "reports", changes: "reports", expenses: "reports", top: "reports", so: "reports", cashbook: "reports", collect: "dues", entries: "reports", new: "home", day: "reports", sales: "reports", stock: "stock", groups: "reports", godowns: "stock", brs: "reports", count: "stock", reorder: "stock" };
   const on = map[tab] || tab;
   document.querySelectorAll("#tabs a[data-tab]").forEach((a) => a.classList.toggle("on", a.dataset.tab === on));
   document.querySelectorAll("#tabs a[data-route]").forEach((a) => a.classList.toggle("on", a.dataset.route === tab));
@@ -619,6 +628,10 @@ function homeDraw(d, early) {
   if (can("accounts")) api(cpath("cheques")).then((r) => {
     const el = $("#stmthome"), n = r.due_in + r.due_out;
     if (el && n) el.insertAdjacentHTML("beforeend", `<a class="newver remind" href="#/cheques"><span class="nv-i">🧾</span><span><b>${n} cheque${n === 1 ? "" : "s"} due this week</b>${r.due_in ? `: ${r.due_in} to deposit (${short(r.due_in_amount)})` : ""}${r.due_out ? `${r.due_in ? "," : ":"} ${r.due_out} to be presented (${short(r.due_out_amount)})` : ""}</span><span class="chev"></span></a>`);
+  }).catch(() => {});
+  if (S.me.owner) api(cpath("tchanges", { kind: "" })).then((r) => {
+    const el = $("#stmthome");
+    if (el && r.unseen) el.insertAdjacentHTML("afterbegin", `<a class="newver remind tcwarn" href="#/changes"><span class="nv-i">⚠️</span><span><b>${r.unseen} voucher${r.unseen === 1 ? "" : "s"} changed in Tally</b> since you last looked: edited, cancelled or deleted</span><span class="chev"></span></a>`);
   }).catch(() => {});
   if (can("dues")) api(cpath("reminders")).then((r) => {
     const el = $("#remhome");
@@ -2423,7 +2436,7 @@ const RCATS = [["fav", "Favourites", "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5
 function reportCatalog() {
   const A = can("accounts"), D = can("dues"), V = can("vouchers"), K = can("stock");
   return [
-    ["daybook", "acc", "Day Book", "#/daybook", V], ["ledger", "acc", "Ledger Report", "#/parties", canLedgers()], ["expenses", "acc", "Expenses", "#/expenses", A],
+    ["daybook", "acc", "Day Book", "#/daybook", V], ["changes", "acc", "Changed in Tally", "#/changes", S.me.owner], ["ledger", "acc", "Ledger Report", "#/parties", canLedgers()], ["expenses", "acc", "Expenses", "#/expenses", A],
     ["lost", "acc", "Inactive Customers", "#/lost", D], ["slow", "acc", "Inactive Items", "#/analysis/slow", A], ["cashbook", "acc", "Cash and Bank Book", "#/cashbook", A],
     ["groups", "acc", "Group Summary", "#/groups", A], ["outstanding", "acc", "Outstanding", "#/dues/receivable", D], ["brs", "acc", "Bank Reconciliation", "#/brs", A],
     ["cheques", "acc", "Cheque Register", "#/cheques", A], ["cashflow", "acc", "Cash Flow Forecast", "#/cashflow", A], ["tds", "acc", "TDS and TCS", "#/tds", A],
@@ -2539,6 +2552,30 @@ async function vDash() {
     ${sec("mine", "My Created Vouchers", d.mine.length ? barsH(d.mine.map((m) => ({ label: m.base, value: m.n })), (n) => nf0.format(n)) + `<a class="dlink" href="#/vouchers" onclick="S.vsrc='app'">Open ›</a>` : '<div class="empty">No vouchers made in the app in this period.</div>')}`;
   wirePeriod(d.from, d.to);
   view.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { const el = $(`#ds-${b.dataset.go}`); window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: "smooth" }); });
+}
+
+/* ---------------------------------------------------------------- vouchers changed in Tally after Bahi had them */
+const TCK = [["", "All"], ["edited", "Edited"], ["deleted", "Deleted"], ["cancelled", "Cancelled"]];
+async function vChanges() {
+  setTitle(true);
+  S.tck = S.tck || "";
+  const d = await api(cpath("tchanges", { kind: S.tck }));
+  const total = Object.values(d.counts).reduce((a, n) => a + n, 0);
+  const tag = { edited: ["Edited", "amb"], deleted: ["Deleted", "bad"], cancelled: ["Cancelled", "no"], bulk: ["Removed", "bad"] };
+  const when = (r) => `${r.prev_sync ? `between ${asOf(r.prev_sync)} and ` : "by "}${asOf(r.at)}`;
+  view.innerHTML = `<h1 class="title">Changed in Tally</h1>
+    <p class="subtitle">Vouchers edited, cancelled or deleted in Tally after Bahi had synced them, with what changed. Tally doesn't say who did it; the time is between two syncs.</p>
+    <div class="toolbar">${TCK.map(([k, l]) => `<button class="chip ${S.tck === k ? "on" : ""}" data-tk="${k}">${l} <span class="cnt">${k ? d.counts[k] || 0 : total}</span></button>`).join("")}
+      ${d.unseen ? `<button class="chip" id="tcseen">Mark ${d.unseen} as seen</button>` : ""}</div>
+    ${d.changes.map((r) => {
+      const [t, cls] = tag[r.kind] || [r.kind, "no"];
+      const head = `<div class="tchead"><span class="gtag ${cls}">${t}</span>${r.seen ? "" : '<span class="newdot" title="New"></span>'}<b>${h(r.vtype)} ${h(r.number)}</b><span class="amt">${rupees(r.amount)}</span></div>
+        <div class="meta">${h(r.party)}${r.date ? ` · dated ${fdate(r.date)}` : ""}</div><div class="meta">Found ${when(r)}</div>`;
+      const diff = r.diff.length ? `<div class="tcdiff">${r.diff.map(([what, a, b]) => `<div class="tcl"><span class="w">${h(what)}</span><span>${b !== "" || r.kind !== "deleted" ? `<s>${h(a)}</s> → <b>${h(b)}</b>` : h(a)}</span></div>`).join("")}</div>` : "";
+      return `<section class="page tcard">${r.vid ? `<a href="#/voucher/${r.vid}" class="tclink">${head}</a>` : head}${diff}</section>`;
+    }).join("") || `<section class="page"><div class="empty">${total ? "Nothing of this kind." : "Nothing changed in Tally since Bahi started watching. Edits and deletions of synced vouchers will show here."}</div></section>`}`;
+  view.querySelectorAll("[data-tk]").forEach((b) => b.onclick = () => { S.tck = b.dataset.tk; vChanges().catch(fail); });
+  if ($("#tcseen")) $("#tcseen").onclick = async () => { await fetch(cpath("tchanges_seen"), { method: "POST" }); vChanges().catch(fail); };
 }
 
 /* ---------------------------------------------------------------- Trial Balance */
@@ -3180,6 +3217,8 @@ async function vSettings(part) {
         <label><span><input type="checkbox" id="tgdaily" ${tg.daily ? "checked" : ""}> Daily summary at</span><input type="time" id="tgtime" value="${h(tg.time || "09:00")}"></label>
         <label><span><input type="checkbox" id="tgalerts" ${tg.alerts ? "checked" : ""}> Alert me when a payment of at least</span><input type="number" id="tgmin" min="0" step="1000" value="${tg.alert_min}"></label>
         <label><span><input type="checkbox" id="tgstock" ${tg.stock_alerts !== false ? "checked" : ""}> Alert me when stock falls below its minimum or goes negative</span></label>
+        <label><span><input type="checkbox" id="tgchg" ${tg.change_alerts !== false ? "checked" : ""}> Alert me when a voucher is edited, cancelled or deleted in Tally</span></label>
+        <label>…for vouchers at least this many days old<input id="tgchgd" type="number" min="0" max="365" inputmode="numeric" value="${tg.change_days ?? 1}"><span class="hint">1 leaves out today's bills, which are often corrected straight away; 0 alerts for every voucher. Reports → Changed in Tally always lists them all.</span></label>
         <label><span><input type="checkbox" id="tgq" ${tg.questions !== false ? "checked" : ""}> Answer ledger questions: send the bot a party's name (any spelling) and get their ledger, with a PDF on request</span></label>
         <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="tgtest">Send summary now</button><button class="btn danger" type="button" id="tgoff">Turn off</button></div>
         <div class="msg" id="tgmsg" role="status"></div></form>` : `<div class="info" style="padding-top:2px">
@@ -3245,7 +3284,7 @@ async function vSettings(part) {
   if ($("#tgf")) {
     $("#tgf").onsubmit = async (e) => {
       e.preventDefault();
-      try { await post("/api/telegram", { daily: $("#tgdaily").checked, time: $("#tgtime").value, alerts: $("#tgalerts").checked, alert_min: $("#tgmin").value, stock_alerts: $("#tgstock").checked, questions: $("#tgq").checked });
+      try { await post("/api/telegram", { daily: $("#tgdaily").checked, time: $("#tgtime").value, alerts: $("#tgalerts").checked, alert_min: $("#tgmin").value, stock_alerts: $("#tgstock").checked, questions: $("#tgq").checked, change_alerts: $("#tgchg").checked, change_days: $("#tgchgd").value });
         $("#tgmsg").textContent = "Saved."; } catch (err) { $("#tgmsg").textContent = err.message; }
     };
     $("#tgtest").onclick = async () => { $("#tgmsg").textContent = "Sending";
@@ -3464,11 +3503,93 @@ async function vStaffHome() {
 /* ---------------------------------------------------------------- entries from the phone */
 const EST = { approval: ["Waiting for owner's approval", ""], queued: ["Waiting for the Tally PC", ""], sending: ["Being added to Tally", ""],
   done: ["In Tally", "ok"], failed: ["Tally didn't accept it", "bad"], rejected: ["Rejected by owner", "bad"], cancelled: ["Cancelled", ""] };
+/* ---------------------------------------------------------------- entries made without internet
+   Kept on this phone (with an id of their own, so the server never takes one twice) and sent by themselves as
+   soon as the server can be reached: when the phone comes back online, when the app opens, and every minute. */
+function outbox() { try { return JSON.parse(localStorage.getItem("outbox") || "[]"); } catch (e) { return []; } }
+function setOutbox(a) { try { localStorage.setItem("outbox", JSON.stringify(a)); } catch (e) {} outboxBar(); }
+const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const serverDown = (st) => st === 0 || st === 502 || st === 503 || st === 504 || (st >= 520 && st <= 530);
+async function postEntry(cid, body) {
+  let r;
+  try { r = await fetch(`/api/c/${cid}/entry`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+  catch (e) { return { down: true }; }
+  const j = await r.json().catch(() => ({}));
+  if (serverDown(r.status) || j.error === "offline") return { down: true };
+  return { ok: r.ok, status: r.status, j };
+}
+async function sendEntry(body, msgEl) {
+  body.client_id = body.client_id || newId();
+  const res = navigator.onLine === false ? { down: true } : await postEntry(S.cid, body);
+  if (res.down) {
+    const c = S.companies.find((x) => x.id === S.cid);
+    const amt = +body.amount || 0;
+    setOutbox([...outbox(), { id: body.client_id, cid: S.cid, company: c ? c.name : "", body, at: Date.now(), error: "",
+      label: (ENTRY[body.kind] || [body.kind])[0], party: body.party || body.name || body.account || "", amount: amt }]);
+    toast("No internet. Kept on this phone; it's sent by itself when you're back online.");
+    location.hash = "#/entries";
+    return;
+  }
+  if (res.status === 401) { if (msgEl) msgEl.textContent = "Log in again, then save."; return; }
+  if (!res.ok) { if (msgEl) msgEl.textContent = res.j.error || "Couldn't save."; return; }
+  toast(res.j.entry.status === "approval" ? "Saved. It goes to the owner for approval." : "Saved. It goes into Tally at the next sync.");
+  location.hash = "#/entries";
+}
+let flushing = false;
+async function flushOutbox(show) {
+  const box = outbox();
+  if (flushing || !box.length || navigator.onLine === false) return;
+  flushing = true;
+  let sent = 0, bad = 0;
+  try {
+    for (const it of box) {
+      if (it.error && !show) continue;              // one the server refused waits for you to look at it
+      const res = await postEntry(it.cid, it.body);
+      if (res.down || res.status === 401) break;
+      const now = outbox();
+      if (res.ok) { setOutbox(now.filter((x) => x.id !== it.id)); sent++; }
+      else { setOutbox(now.map((x) => x.id === it.id ? { ...x, error: res.j.error || `Refused (${res.status})` } : x)); bad++; }
+    }
+  } finally { flushing = false; }
+  if (sent) toast(`${sent} entr${sent === 1 ? "y" : "ies"} made without internet sent to the server.`);
+  if ((sent || bad) && (location.hash.split("/")[1] || "") === "entries") route();
+}
+function outboxBar() {
+  const el = $("#outboxbar"); if (!el) return;
+  const n = outbox().length;
+  el.hidden = !n;
+  el.innerHTML = n ? `<a href="#/entries">⏳ ${n} entr${n === 1 ? "y" : "ies"} waiting on this phone to be sent</a>` : "";
+}
+function outboxSection() {
+  const box = outbox();
+  if (!box.length) return "";
+  return `<div class="setgroup">Waiting on this phone (${box.length})</div><section class="page obox">${box.map((it) => `<div class="entry"><div class="row" style="cursor:default"><div class="main">
+      <div class="name">${h(it.label)}${it.party ? `: ${h(it.party)}` : ""}</div>
+      <div class="meta">Made ${asOf(it.at / 1000)}${it.company && S.companies.length > 1 ? ` · ${h(it.company)}` : ""}</div>
+      <div class="meta">${it.error ? `<span class="od">The server refused it: ${h(it.error)}</span> Delete it and make it again.` : "Not sent yet: no internet, or the server can't be reached. It goes by itself."}</div></div>
+      <div class="end">${it.amount ? money(it.amount) : ""}</div></div>
+      <div class="actions" style="padding:0 0 10px">${it.error ? "" : `<button class="btn" data-obsend="${it.id}">Send now</button>`}<button class="btn" data-obdel="${it.id}">Delete</button></div></div>`).join("")}</section>`;
+}
+function wireOutbox() {
+  view.querySelectorAll("[data-obsend]").forEach((b) => b.onclick = async () => {
+    b.disabled = true; b.textContent = "Sending";
+    await flushOutbox(true);
+    if (outbox().some((x) => x.id === b.dataset.obsend && !x.error)) { toast("Still can't reach the server. It'll try again by itself."); route(); }
+  });
+  view.querySelectorAll("[data-obdel]").forEach((b) => b.onclick = () => {
+    if (!confirm("Delete this entry from the phone? It hasn't reached Tally.")) return;
+    setOutbox(outbox().filter((x) => x.id !== b.dataset.obdel)); route();
+  });
+}
+
 async function vEntries() {
   setTitle(true);
-  const d = await api(cpath("entries"));
+  let d;
+  try { d = await api(cpath("entries")); }
+  catch (e) { if (e.message !== "offline") throw e; d = { entries: [], offline: true }; }
   const me = S.me.owner ? "Owner" : S.me.name;
-  view.innerHTML = `<h1 class="title">Entries from phone</h1>${entryBar()}
+  view.innerHTML = `<h1 class="title">Entries from phone</h1>${entryBar()}${outboxSection()}
+    ${d.offline ? '<p class="note" style="border:0">No internet: entries already on the server show once you\'re back online.</p>' : ""}
     <section class="page">${d.entries.map((e) => {
       const x = e.data, [st, cls] = EST[e.status] || [e.status, ""];
       const detail = INVK.includes(e.kind) ? `${x.number ? `No. ${h(x.number)}. ` : ""}${x.against ? `Against ${h(x.against)}. ` : ""}` + x.lines.map((i) => `${h(i.item)}: ${nfq.format(i.qty)} ${h(i.unit)} at ₹${nf2.format(i.rate)} + ${i.gst}% GST${i.godown && i.godown !== "Main Location" ? `, ${h(i.godown)}` : ""}`).join("<br>") +
@@ -3493,6 +3614,7 @@ async function vEntries() {
         <div class="end">${e.kind === "stockitem" || e.kind === "party" ? "" : money(x.amount)}</div></div>${btn.length ? `<div class="actions" style="padding:0 14px 12px">${btn.join("")}</div>` : ""}</div>`;
     }).join("") || '<div class="empty">No entries made in the app yet.</div>'}</section>
     <p class="note" style="border:0">Once in Tally, each one is listed under <a href="#/vouchers" onclick="S.vsrc='app'">Vouchers → My vouchers</a>, marked <span class="badge appb" style="margin:0">App</span> wherever vouchers are listed. Entries go into Tally the next time the Tally PC syncs (every 10 minutes while Tally is open), then show up in the app like any other voucher. Each has "entered on phone by …" in its narration.</p>`;
+  wireOutbox();
   view.querySelectorAll("[data-act]").forEach((b) => b.onclick = async () => {
     if (b.dataset.act === "reject" && !confirm("Reject this entry? It won't go into Tally.")) return;
     b.disabled = true;
@@ -3542,12 +3664,8 @@ async function vNewItem() {
     e.preventDefault();
     const body = { kind: "stockitem", name: form.name.value, group: form.group.value, unit: form.unit.value, hsn: form.hsn.value, gst: form.gst.value, alias: form.alias.value, barcode: form.barcode.value };
     const btn = form.querySelector("button[type=submit]"); btn.disabled = true; $("#nimsg").textContent = "Saving";
-    const r = await fetch(cpath("entry"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
+    await sendEntry(body, $("#nimsg"));
     btn.disabled = false;
-    if (!r.ok) { $("#nimsg").textContent = j.error || "Couldn't save."; return; }
-    toast(j.entry.status === "approval" ? "Saved. It goes to the owner for approval." : "Saved. It goes into Tally at the next sync.");
-    location.hash = "#/entries";
   };
 }
 
@@ -3579,12 +3697,8 @@ async function vNewParty() {
     const body = { kind: "party" };
     ["name", "group", "gstin", "state", "mobile", "credit_days", "email", "address", "pincode"].forEach((k) => body[k] = form[k].value);
     const btn = form.querySelector("button[type=submit]"); btn.disabled = true; $("#npmsg").textContent = "Saving";
-    const r = await fetch(cpath("entry"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
+    await sendEntry(body, $("#npmsg"));
     btn.disabled = false;
-    if (!r.ok) { $("#npmsg").textContent = j.error || "Couldn't save."; return; }
-    toast(j.entry.status === "approval" ? "Saved. It goes to the owner for approval." : "Saved. It goes into Tally at the next sync.");
-    location.hash = "#/entries";
   };
 }
 
@@ -3919,14 +4033,13 @@ async function vNewEntry(kind) {
     if (form.photo && form.photo.files[0]) {
       $("#emsg").textContent = "Sending the photo";
       try { body.photo = await uploadPhoto(form.photo.files[0]); }
-      catch (err) { btn.disabled = false; $("#emsg").textContent = err.message; return; }
+      catch (err) {
+        if (navigator.onLine && err.message !== "offline") { btn.disabled = false; $("#emsg").textContent = err.message; return; }
+        toast("No internet: the entry is kept without its photo.");
+      }
     }
-    const r = await fetch(cpath("entry"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
+    await sendEntry(body, $("#emsg"));
     btn.disabled = false;
-    if (!r.ok) { $("#emsg").textContent = j.error || "Couldn't save."; return; }
-    toast(j.entry.status === "approval" ? "Saved. It goes to the owner for approval." : "Saved. It goes into Tally at the next sync.");
-    location.hash = "#/entries";
   };
   if (form.photo) form.photo.onchange = () => {
     const f = form.photo.files[0], img = $("#ephoto");
@@ -4155,6 +4268,7 @@ async function route() {
       case "reports": vReports(); break;
       case "dash": await vDash(); break;
       case "tb": await vTB(); break;
+      case "changes": await vChanges(); break;
       case "expenses": await vExpenses(); break;
       case "top": await vTop(parts[1], parts[2]); break;
       case "so": await vOverview(parts[1]); break;
@@ -4223,7 +4337,10 @@ async function start() {
   $("#tabs").hidden = false;
   route();
   setTimeout(autoOffline, 4000);
+  outboxBar(); flushOutbox();
+  setInterval(() => flushOutbox(), 60000);
 }
+window.addEventListener("online", () => flushOutbox());
 
 try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
 window.addEventListener("hashchange", route);
