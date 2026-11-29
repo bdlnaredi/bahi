@@ -493,6 +493,27 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** A picture made in the page (a greeting card), as base64 PNG, to the share sheet with a message. */
+        @JavascriptInterface
+        public void shareImage(String base64, String name, String text) {
+            ui.post(() -> {
+                try {
+                    File dir = new File(getCacheDir(), "shared");
+                    dir.mkdirs();
+                    String fname = (name == null ? "card" : name).replaceAll("[\\\\/:*?\"<>|]+", " ").trim();
+                    if (fname.isEmpty()) fname = "card.png";
+                    File out = new File(dir, fname);
+                    try (OutputStream os = new FileOutputStream(out)) {
+                        os.write(android.util.Base64.decode(base64, android.util.Base64.DEFAULT));
+                    }
+                    shareText = text;
+                    handOver(out, "image/png", true);
+                } catch (Exception e) {
+                    toast("Couldn't share the picture: " + e.getMessage());
+                }
+            });
+        }
+
         @JavascriptInterface
         public void shareWithText(String url, String name, String text) {
             ui.post(() -> { shareText = text; fetchFile(url, name, true); });

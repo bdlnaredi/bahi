@@ -277,7 +277,7 @@ If Meta says the sign-up is only for Tech Providers, enrol your business as one 
 
 The webhook address has to open from the internet over https. If Bahi is behind Cloudflare Access, add a Bypass rule for `/api/wa/webhook`; only messages signed with your app secret are accepted there.
 
-## CRM: follow-ups, enquiries, WhatsApp inbox
+## CRM: follow-ups, enquiries, WhatsApp inbox, greetings
 
 **Reports → CRM** (or the CRM link in the side menu on a computer). Everything here is kept in Bahi only; nothing goes to Tally.
 
@@ -285,6 +285,8 @@ The webhook address has to open from the internet over https. If Bahi is behind 
 - **Enquiries:** people who asked about your goods but aren't in Tally yet: name, mobile, place, what they want, likely value, where they came from and who's looking after them. Move each along (new, contacted, quoted, won, lost; Bahi asks why when one is lost), with its own notes and follow-ups. When one is won, **Make a party in Tally** opens the new party form already filled in.
 - **Timeline** (a tab on every customer's and supplier's ledger): their bills and payments from Tally, your notes on calls, visits and meetings, follow-ups, WhatsApp messages and payment reminders sent, newest first. Write a note or add a follow-up right there.
 - **WhatsApp inbox:** once WhatsApp is connected (see the statement bot below), every message to your business number is kept here, with the customer's name from Tally, photos, files and voice notes. Messages you send from the WhatsApp Business app on the phone show up too. You (or staff allowed to) can reply from Bahi within 24 hours of the customer's last message; that's WhatsApp's rule, and those replies are free. After that, write from the phone. A number that isn't a party can be saved as an enquiry.
+
+- **Greetings:** a calendar of festivals (Diwali, Holi, Raksha Bandhan, Eid, Christmas, New Year and more). Pick one and Bahi gives you a greeting card with your logo and business name, to share on your WhatsApp Status or a broadcast list, and a message in Hindi, English or both. Tap **Send** next to each customer (those who bought this year, all customers, suppliers or everyone) and WhatsApp opens with their own message ready, from your own number, at no cost. Sends are marked, so you or your staff can carry on from another phone. Home reminds you three days before each festival. The owner can change a festival's date (dates are as most of North India keeps them), switch festivals off, save a message for a festival, and add occasions of their own, like the shop's anniversary.
 
 Staff need **CRM** (follow-ups, enquiries, notes, timeline) and/or **WhatsApp inbox** in their permissions. Staff can delete only the notes and follow-ups they wrote.
 

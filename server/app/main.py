@@ -43,6 +43,7 @@ import lkreports
 import brand
 import wabot
 import crm
+import greetings
 import interest
 import gstr1
 import gstr3b
@@ -61,7 +62,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.48.0"
+APP_VERSION = "3.49.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -360,7 +361,7 @@ class Handler(BaseHTTPRequestHandler):
                 "duedates": "dues", "reminders": "dues", "compare": "accounts",
                 "reorder": "stock", "profit": "accounts", "cashflow": "accounts", "lostcust": "dues", "statements": "dues",
                 "target": "sales", "pricelist": "stock", "pricelist_pdf": "stock", "yearend": "accounts",
-                "crm_timeline": "crm", "crm_tasks": "crm", "crm_leads": "crm", "crm_lead": "crm", "crm_counts": "crm",
+                "crm_timeline": "crm", "crm_tasks": "crm", "crm_leads": "crm", "crm_lead": "crm", "crm_counts": "crm", "greetings": "crm",
                 "einvoice": "accounts", "gstr_one": "accounts", "gstr_three": "accounts", "tds": "accounts", "cheques": "accounts", "stockcounts": "stock", "stockcount": "stock"}
         if what == "export":
             w = q.get("what", "")
@@ -967,11 +968,12 @@ document.getElementById("a").addEventListener("change", function () {{
             return self.send_json(insights.mark_sent(cid, str(data.get("party", ""))[:200], u.get("name") or "Owner"))
 
         if path in ("/api/brand", "/api/brand/img", "/api/brand/remove"):
-            # the company's logo and signature for the PDFs: only the owner sees or changes them
-            if not u["owner"]:
+            # the company's logo and signature for the PDFs: only the owner changes them (staff see the logo, for
+            # greeting cards)
+            if not u["owner"] and not (path == "/api/brand/img" and q.get("kind") == "logo" and method == "GET"):
                 return self.send_json({"error": "Only the owner can do that."}, 403)
             co = next((c for c in store.companies() if str(c["id"]) == str(q.get("cid", ""))), None)
-            if not co:
+            if not co or not users.can_company(u, co["name"]):
                 return self.send_json({"error": "Pick a company first."}, 404)
             kind = q.get("kind", "")
             if path == "/api/brand/img":
@@ -1013,6 +1015,12 @@ document.getElementById("a").addEventListener("change", function () {{
                     return self.send_json(crm.add_task(cid, data, by))
                 if act == "task_update":
                     return self.send_json(crm.update_task(int(data.get("id") or 0), data, u))
+                if act == "greet_sent":
+                    return self.send_json(greetings.mark_sent(cid, str(data.get("key") or ""), str(data.get("party") or "")[:200], by))
+                if act == "greet_settings":
+                    if not u["owner"]:
+                        return self.send_json({"error": "Only the owner can change the festivals."}, 403)
+                    return self.send_json(greetings.settings(data))
                 if act == "lead":
                     return self.send_json(crm.save_lead(cid, data, by, int(data["id"]) if data.get("id") else None))
             except PermissionError as e:
@@ -1727,7 +1735,11 @@ document.getElementById("a").addEventListener("change", function () {{
                 return self.send_json({"error": "not found"}, 404)
             out["staff"] = [x["name"] for x in users.listing()]
         elif what == "crm_counts":
-            out = {**crm.task_counts(cid, u), "unread": crm.unread() if users.can(u, "wa_inbox") else 0}
+            out = {**crm.task_counts(cid, u), "unread": crm.unread() if users.can(u, "wa_inbox") else 0, "festival": greetings.upcoming()}
+        elif what == "greetings":
+            out = greetings.screen(cid, q.get("key", ""))
+            if u["owner"]:
+                out["all"] = greetings.calendar(True)
         elif what == "tchanges":
             out = store.tally_changes(cid, q.get("kind", ""))
         elif what == "tb":

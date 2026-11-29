@@ -2529,7 +2529,7 @@ function reportCatalog() {
     ["lowstock", "stock", "Low Stock", "#/stockf/low", K], ["sgroups", "stock", "Stock Groups", "#/stockf/grp", K], ["stocksum", "stock", "Stock Summary", "#/stockf/sum", K],
     ["godowns", "stock", "Stock by Godown", "#/godowns", K], ["reorder", "stock", "Reorder List", "#/reorder", K], ["count", "stock", "Stock Count", "#/count", K], ["pricelist", "stock", "Price List", "#/pricelist", K],
     ["gstr1", "gst", "GSTR-1", "#/gstr1", A], ["gstr3b", "gst", "GSTR-3B", "#/gstr3b", A], ["einv", "gst", "e-Invoice and e-Way Bills", "#/einvoice", A],
-    ["crm", "more", "CRM: Follow-ups and Enquiries", "#/crm/tasks", can("crm")], ["wainbox", "more", "WhatsApp Inbox", "#/crm/wa", can("wa_inbox")],
+    ["crm", "more", "CRM: Follow-ups and Enquiries", "#/crm/tasks", can("crm")], ["wainbox", "more", "WhatsApp Inbox", "#/crm/wa", can("wa_inbox")], ["greet", "more", "Festival Greetings", "#/crm/greet", can("crm")],
     ["followup", "more", "Follow-up List", "#/collect", D], ["statements", "more", "Month-end Statements", "#/statements", D], ["duedates", "more", "Due Dates", "#/duedates", D],
     ["check", "more", "Sync Check", "#/check", S.me.owner], ["whatsnew", "more", "What's New", "#/whatsnew", true], ["settings", "more", "Settings", "#/settings", true],
   ].filter((r) => r[4] && (S.cid || r[1] === "more"));
@@ -4559,7 +4559,7 @@ function wireNotes(root, after) {
 /* ---------------------------------------------------------------- the CRM screen */
 async function vCRM(tab) {
   setTitle(true);
-  const tabs = [["tasks", "Follow-ups", can("crm")], ["leads", "Enquiries", can("crm")], ["wa", "WhatsApp", can("wa_inbox")]].filter((t) => t[2]);
+  const tabs = [["tasks", "Follow-ups", can("crm")], ["leads", "Enquiries", can("crm")], ["wa", "WhatsApp", can("wa_inbox")], ["greet", "Greetings", can("crm")]].filter((t) => t[2]);
   if (!tabs.length) { view.innerHTML = '<div class="empty">The owner hasn\'t given you the CRM.</div>'; return; }
   tab = tabs.some((t) => t[0] === tab) ? tab : tabs[0][0];
   const counts = can("crm") ? await api(cpath("crm_counts")).catch(() => ({})) : {};
@@ -4568,6 +4568,7 @@ async function vCRM(tab) {
     ${tabs.length > 1 ? `<div class="seg crmseg" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-ct="${k}" aria-selected="${tab === k}">${l}${nb[k] ? ` <span class="cnt">${nb[k]}</span>` : ""}</button>`).join("")}</div>` : ""}`;
   if (tab === "tasks") await crmTasks(head);
   else if (tab === "leads") await crmLeads(head);
+  else if (tab === "greet") await crmGreet(head);
   else await crmChats(head);
   view.querySelectorAll("[data-ct]").forEach((b) => b.onclick = () => { location.hash = "#/crm/" + b.dataset.ct; });
 }
@@ -4788,6 +4789,138 @@ async function crmTimeline(el, party) {
   wireNotes(el, draw);
 }
 
+/* ---------------------------------------------------------------- festival greetings */
+/* the business name without the year Tally often adds to the company ("Demo Traders 2026-27") */
+const bizName = () => (S.companies.find((c) => c.id === S.cid)?.name || "").replace(/[\s(\-–]*(FY\s*)?\d{4}\s*[-–/]\s*\d{2,4}\)?\s*$/i, "").trim();
+function greetText(f, d, party, tpl) {
+  const co = bizName();
+  const t = tpl || f.msg || (d.lang === "en" ? d.default_en : d.lang === "both" ? d.default_hi.replace(/\n[^\n]*\n\{company\}$/, "") + "\n\n" + d.default_en : d.default_hi);
+  return t.replaceAll("{name}", party || "").replaceAll("{festival_hi}", f.hi).replaceAll("{festival}", f.name).replaceAll("{company}", co);
+}
+async function crmGreet(head) {
+  const d = await api(cpath("greetings", { key: S.gkey || "" }));
+  const f = d.festival;
+  if (!f) { view.innerHTML = `${head}<section class="page"><div class="empty">No festivals ahead in Bahi's calendar.</div></section>`; return; }
+  S.gkey = f.key;
+  S.gmsg = S.gmsg || {};
+  const tpl = S.gmsg[f.key] ?? greetText(f, d, "{name}");
+  const days = Math.round((new Date(f.date + "T00:00") - new Date(iso(new Date()) + "T00:00")) / 864e5);
+  const st = (S.gst = S.gst || { who: "active", q: "" });
+  let list = d.parties.filter((p) => st.who === "all" ? true : st.who === "sup" ? p.supplier : !p.supplier && (st.who === "cust" || p.active));
+  if (st.q) list = list.filter((p) => p.party.toLowerCase().includes(st.q.toLowerCase()));
+  list = [...list.filter((p) => p.phone), ...list.filter((p) => !p.phone)];   // those without a mobile number last
+  const withPh = list.filter((p) => p.phone), sent = withPh.filter((p) => p.sent).length;
+  const cnt = (k) => d.parties.filter((p) => k === "all" ? true : k === "sup" ? p.supplier : !p.supplier && (k === "cust" || p.active)).length;
+  view.innerHTML = `${head}
+    <div class="festrow" role="group" aria-label="Festival">${d.festivals.slice(0, 12).map((x) => `<button class="fest ${x.key === f.key ? "on" : ""}" data-fk="${x.key}" style="--fc:${x.color}"><span class="fe">${x.emoji}</span><b>${h(x.name)}</b><span>${fdate(x.date).replace(/ \d{4}$/, "")}</span></button>`).join("")}</div>
+    <p class="subtitle" style="margin:4px 4px 10px">${f.emoji} <b>${h(f.name)}</b> (${h(f.hi)}) on ${new Date(f.date + "T00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}${days === 0 ? " · <b>today</b>" : days === 1 ? " · tomorrow" : days > 1 ? ` · in ${days} days` : " · yesterday"}</p>
+    <section class="page" style="padding:12px 16px">
+      <div class="gcardwrap"><canvas id="gcard" width="1080" height="1080" aria-label="Greeting card"></canvas></div>
+      <div class="actions" style="margin:10px 0 4px"><button class="btn primary" id="gshare">${ICON.share}Share card</button><button class="btn" id="gsave">Download</button></div>
+      <p class="hint" style="margin:0">Post it on your WhatsApp Status, or send it to a broadcast list in the WhatsApp Business app (free, reaches people who saved your number).</p>
+    </section>
+    <div class="setgroup">Message</div>
+    <section class="page" style="padding:12px 16px"><form class="form" id="gmf" style="padding:0">
+      <textarea id="gmsg" rows="7" maxlength="1500">${h(tpl)}</textarea>
+      <p class="hint" style="margin:0">{name} becomes each customer's name.</p>
+      <div class="actions" style="margin:0">${S.me.owner ? `<button class="btn" type="button" id="gmsave">Save for ${h(f.name)}</button>` : ""}<button class="btn" type="button" id="gcopy">Copy</button><button class="btn" type="button" id="greset">Default</button></div>
+      ${S.me.owner ? `<label>Language<select id="glang">${[["hi", "Hindi"], ["en", "English"], ["both", "Hindi and English"]].map(([k, l]) => `<option value="${k}" ${d.lang === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
+    </form></section>
+    <div class="setgroup">Send on WhatsApp <span class="cnt">${sent} of ${withPh.length} sent</span></div>
+    <div class="toolbar" role="group" aria-label="Who">${[["active", "Bought this year"], ["cust", "All customers"], ["sup", "Suppliers"], ["all", "Everyone"]].map(([k, l]) => `<button class="chip ${st.who === k ? "on" : ""}" data-gw="${k}">${l} <span class="cnt">${cnt(k)}</span></button>`).join("")}</div>
+    <input class="search" type="search" id="gq" placeholder="Search party" aria-label="Search party" value="${h(st.q)}">
+    <section class="page">${list.slice(0, 400).map((p, i) => `<div class="row"><a class="main" href="#/ledger/${enc(p.party)}"><div class="name">${h(p.party)}</div>
+        <div class="meta">${p.phone ? h(p.phone) : "no mobile number in Tally"}${p.sent ? ` · <span class="in">sent${p.sent.by ? " by " + h(p.sent.by) : ""}</span>` : ""}</div></a>
+        ${p.phone ? `<div class="end"><a class="btn small wa" data-gi="${i}" href="https://wa.me/91${p.phone}?text=${enc(greetText(f, d, p.party, tpl))}" target="_blank" rel="noopener">${ICON.wa}${p.sent ? "Again" : "Send"}</a></div>` : ""}</div>`).join("") || '<div class="empty">Nobody here.</div>'}</section>
+    ${S.me.owner ? greetOwner(d) : ""}
+    <p class="hint" style="margin:0 4px 14px">Tap Send for each one: WhatsApp opens with their own message ready, from your own number, at no cost. Sends are marked, so you or your staff can carry on from another phone. Home reminds you three days before each festival.</p>`;
+  drawCard($("#gcard"), f).catch(() => {});
+  view.querySelectorAll("[data-fk]").forEach((b) => b.onclick = () => { S.gkey = b.dataset.fk; route(); });
+  view.querySelectorAll("[data-gw]").forEach((b) => b.onclick = () => { st.who = b.dataset.gw; route(); });
+  $("#gq").onchange = (e) => { st.q = e.target.value.trim(); route(); };
+  const ta = $("#gmsg");
+  ta.onchange = () => { S.gmsg[f.key] = ta.value; route(); };
+  $("#greset").onclick = () => { delete S.gmsg[f.key]; if (f.msg && S.me.owner) { crmPost({ act: "greet_settings", key: f.key, msg: "" }).then(route); } else route(); };
+  $("#gcopy").onclick = () => { navigator.clipboard?.writeText(greetText(f, d, "\u0000", ta.value).split("\n").filter((l) => !l.includes("\u0000")).join("\n")).then(() => toast("Copied.")).catch(() => toast("Couldn't copy.")); };
+  if ($("#gmsave")) $("#gmsave").onclick = async () => { try { await crmPost({ act: "greet_settings", key: f.key, msg: ta.value }); delete S.gmsg[f.key]; toast("Saved."); route(); } catch (e) { toast(e.message); } };
+  if ($("#glang")) $("#glang").onchange = async (e) => { await crmPost({ act: "greet_settings", lang: e.target.value }).catch((x) => toast(x.message)); delete S.gmsg[f.key]; route(); };
+  view.querySelectorAll("a[data-gi]").forEach((a) => a.addEventListener("click", () => {
+    crmPost({ act: "greet_sent", key: f.key, party: list[+a.dataset.gi].party }).then(() => setTimeout(route, 800)).catch(() => {});
+  }));
+  const card = (cb) => $("#gcard").toBlob(cb, "image/png");
+  $("#gsave").onclick = () => card((b) => { const u = URL.createObjectURL(b), a = document.createElement("a"); a.href = u; a.download = `${f.name} greeting.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); });
+  $("#gshare").onclick = () => {
+    const text = greetText(f, d, "\u0000", ta.value).split("\n").filter((l) => !l.includes("\u0000")).join("\n");
+    if (window.BahiAndroid && BahiAndroid.shareImage) { BahiAndroid.shareImage($("#gcard").toDataURL("image/png").split(",")[1], `${f.name} greeting.png`, text); return; }
+    card(async (b) => {
+      const file = new File([b], `${f.name} greeting.png`, { type: "image/png" });
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; } } catch (e) { if (e.name === "AbortError") return; }
+      $("#gsave").click();
+    });
+  };
+  wireGreetOwner(d);
+}
+/* the owner's festival list: move a date, switch one off, add an occasion of their own */
+function greetOwner(d) {
+  return `<details class="page addq" style="padding:0 16px"><summary class="row"><b>Festivals and dates</b></summary>
+    <div style="padding:0 0 12px">${d.all.filter((x) => x.date >= iso(new Date(Date.now() - 864e5))).map((x) => `<div class="grow ${x.off ? "off" : ""}"><span>${x.emoji} ${h(x.name)}</span>
+      <input type="date" value="${x.date}" data-gd="${x.key}" aria-label="${h(x.name)} date">
+      ${x.own ? `<button class="chip" data-gdel="${x.key}">Delete</button>` : `<button class="chip ${x.off ? "" : "on"}" data-goff="${x.key}" data-v="${x.off ? "" : "1"}">${x.off ? "Off" : "On"}</button>`}</div>`).join("")}
+    <form class="form" id="gaf" style="padding:12px 0 0"><b>Add your own occasion</b>
+      <div class="two"><label>Name<input name="name" required maxlength="60" placeholder="e.g. Shop anniversary"></label><label>Date<input name="date" type="date" required></label></div>
+      <label>In Hindi (optional)<input name="hi" maxlength="60" placeholder="e.g. दुकान की वर्षगाँठ"></label>
+      <button class="btn primary" type="submit">Add</button></form>
+    <p class="hint">Dates are as most of North India keeps them. If your area keeps a festival on another day, change it here.</p></div></details>`;
+}
+function wireGreetOwner(d) {
+  if (!S.me.owner) return;
+  view.querySelectorAll("[data-gd]").forEach((i) => i.onchange = async () => {
+    const x = d.all.find((y) => y.key === i.dataset.gd);
+    try { await crmPost(x.own ? { act: "greet_settings", key: x.key, name: x.name, hi: x.hi === x.name ? "" : x.hi, date: i.value, msg: x.msg } : { act: "greet_settings", key: x.key, date: i.value }); toast("Saved."); } catch (e) { toast(e.message); }
+  });
+  view.querySelectorAll("[data-goff]").forEach((b) => b.onclick = async () => { await crmPost({ act: "greet_settings", key: b.dataset.goff, off: !!b.dataset.v }).catch((e) => toast(e.message)); route(); });
+  view.querySelectorAll("[data-gdel]").forEach((b) => b.onclick = async () => { if (!confirm("Delete this occasion?")) return; await crmPost({ act: "greet_settings", key: b.dataset.gdel, delete: true }).catch((e) => toast(e.message)); route(); });
+  $("#gaf").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await crmPost({ act: "greet_settings", add: true, ...Object.fromEntries(new FormData(e.target)) }); toast("Added."); route(); } catch (err) { toast(err.message); }
+  };
+}
+/* the greeting card: festival colours, its name in Hindi and English, the logo and the business name */
+async function drawCard(cv, f) {
+  const x = cv.getContext("2d"), W = 1080, co = bizName();
+  const g = x.createLinearGradient(0, 0, W, W);
+  g.addColorStop(0, f.color); g.addColorStop(1, "#1a1205");
+  x.fillStyle = g; x.fillRect(0, 0, W, W);
+  // soft glowing circles
+  for (const [cx, cy, r, a] of [[160, 180, 260, .16], [940, 300, 200, .12], [860, 920, 320, .14], [120, 900, 160, .10]]) {
+    const rg = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    rg.addColorStop(0, `rgba(255,220,150,${a * 2})`); rg.addColorStop(1, "rgba(255,220,150,0)");
+    x.fillStyle = rg; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
+  }
+  // a border of small dots
+  x.fillStyle = "rgba(255,224,160,.55)";
+  for (let i = 60; i <= W - 60; i += 30) for (const [px, py] of [[i, 44], [i, W - 44], [44, i], [W - 44, i]]) { x.beginPath(); x.arc(px, py, 4, 0, 7); x.fill(); }
+  x.strokeStyle = "rgba(255,224,160,.7)"; x.lineWidth = 3; x.strokeRect(70, 70, W - 140, W - 140);
+  x.textAlign = "center"; x.textBaseline = "middle";
+  x.font = "170px 'Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif"; x.fillText(f.emoji, W / 2, 250);
+  x.fillStyle = "#ffe3a3"; x.font = "600 54px 'Noto Sans Devanagari','Poppins',sans-serif"; x.fillText("शुभ " + f.hi, W / 2, 405);
+  x.fillStyle = "#ffffff"; let fs = 104; x.font = `700 ${fs}px 'Poppins',sans-serif`;
+  const title = "Happy " + f.name;
+  while (x.measureText(title).width > W - 200 && fs > 50) { fs -= 4; x.font = `700 ${fs}px 'Poppins',sans-serif`; }
+  x.fillText(title, W / 2, 510);
+  x.fillStyle = "rgba(255,255,255,.85)"; x.font = "400 38px 'Poppins',sans-serif"; x.fillText("Wishing you joy, health and prosperity", W / 2, 595);
+  let y = 820;
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = `/api/brand/img?cid=${S.cid}&kind=logo`; });
+    const s = Math.min(130 / img.height, 260 / img.width), w = img.width * s, hh = img.height * s;
+    x.fillStyle = "#fff"; x.beginPath(); x.roundRect(W / 2 - w / 2 - 16, 735 - hh / 2 - 14, w + 32, hh + 28, 20); x.fill();
+    x.drawImage(img, W / 2 - w / 2, 735 - hh / 2, w, hh); y = 885;
+  } catch (e) {}
+  x.fillStyle = "#ffe3a3"; fs = 50; x.font = `600 ${fs}px 'Poppins',sans-serif`;
+  while (x.measureText(co).width > W - 200 && fs > 28) { fs -= 2; x.font = `600 ${fs}px 'Poppins',sans-serif`; }
+  x.fillText(co, W / 2, y);
+}
+
 /* Home: what's waiting in the CRM */
 function homeCRM() {
   if (!can("crm") && !can("wa_inbox")) return;
@@ -4796,9 +4929,10 @@ function homeCRM() {
     if (!el) return;
     const n = (c.overdue || 0) + (c.today || 0);
     el.innerHTML = (n ? `<a class="newver remind" href="#/crm/tasks"><span class="nv-i">⏰</span><span><b>${n} follow-up${n === 1 ? "" : "s"}${S.me.owner ? "" : " for you"}</b>: ${[c.overdue ? `${c.overdue} overdue` : "", c.today ? `${c.today} for today` : ""].filter(Boolean).join(", ")}</span><span class="chev"></span></a>` : "")
+      + (c.festival ? `<a class="newver remind" href="#/crm/greet" data-gk="${c.festival.key}"><span class="nv-i">${c.festival.emoji}</span><span><b>${h(c.festival.name)} ${c.festival.in === 0 ? "today" : c.festival.in === 1 ? "tomorrow" : c.festival.in < 0 ? "was yesterday" : "on " + fdate(c.festival.date).replace(/ \d{4}$/, "")}</b>: send greetings to your customers</span><span class="chev"></span></a>` : "")
       + (c.unread ? `<a class="newver remind" href="#/crm/wa"><span class="nv-i">💬</span><span><b>${c.unread} unread WhatsApp chat${c.unread === 1 ? "" : "s"}</b></span><span class="chev"></span></a>` : "");
   };
-  if (can("crm")) api(cpath("crm_counts")).then(go).catch(() => {});
+  if (can("crm")) api(cpath("crm_counts")).then((c) => { go(c); const a = $("#crmhome [data-gk]"); if (a) a.onclick = () => { S.gkey = a.dataset.gk; }; }).catch(() => {});
   else api("/api/wa/chats").then((r) => go({ unread: r.chats.filter((c) => c.unread).length })).catch(() => {});
 }
 

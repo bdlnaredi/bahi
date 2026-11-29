@@ -92,6 +92,9 @@ const HI = {
   "Timeline": "टाइमलाइन", "WhatsApp chat": "WhatsApp चैट", "Make a party in Tally": "Tally में पार्टी बनाएँ", "Type a reply": "जवाब लिखें",
   "Save as enquiry": "पूछताछ में सेव करें", "No follow-up set.": "कोई फ़ॉलो-अप नहीं।", "No follow-up set": "कोई फ़ॉलो-अप नहीं", "No messages yet.": "अभी कोई संदेश नहीं।",
   "Follow-ups and enquiries": "फ़ॉलो-अप और पूछताछ", "WhatsApp inbox": "WhatsApp इनबॉक्स", "WhatsApp Inbox": "WhatsApp इनबॉक्स", "CRM: Follow-ups and Enquiries": "CRM: फ़ॉलो-अप और पूछताछ",
+  "Greetings": "शुभकामनाएँ", "Festival Greetings": "त्योहार की शुभकामनाएँ", "Share card": "कार्ड भेजें", "Download": "डाउनलोड", "Copy": "कॉपी",
+  "Bought this year": "इस साल खरीदा", "All customers": "सभी ग्राहक", "Suppliers": "सप्लायर", "Festivals and dates": "त्योहार और तारीखें",
+  "Add your own occasion": "अपना अवसर जोड़ें",
 };
 const HI_ATTR = { "Search items": "आइटम खोजें", "Find an item": "आइटम खोजें", "Search": "खोजें", "Search ledgers": "लेजर खोजें", "Search vouchers": "वाउचर खोजें" };
 

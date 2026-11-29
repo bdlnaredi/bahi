@@ -824,6 +824,7 @@ h1.title { font-weight: 600; font-size: 22px; letter-spacing: -.01em; }
 .btn { border-radius: 12px; font-weight: 500; box-shadow: none; border: 1px solid var(--lk-line); }
 .btn.primary { background: var(--lk-green); border-color: var(--lk-green); color: #fff; box-shadow: none; }
 .btn.wa { color: var(--lk-wa); }
+.btn.primary.wa { color: #fff; background: var(--lk-wa); border-color: var(--lk-wa); }
 
 /* segmented switch (Vouchers | Ledgers): the chosen half solid green */
 .seg { background: var(--seg); border-radius: 14px; }
@@ -1187,3 +1188,18 @@ a.lrow, a.lrow * { text-decoration: none; color: inherit; }
 .crmseg button { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
 .wreply .btn { flex: none; }
 .chatrow .main .meta { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.crmseg { overflow-x: auto; scrollbar-width: none; }
+.crmseg::-webkit-scrollbar { display: none; }
+.crmseg button { flex: 1 0 auto; }
+.festrow { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: thin; }
+.fest { flex: none; display: grid; justify-items: center; gap: 2px; width: 104px; padding: 10px 6px; border-radius: 14px; border: 0; background: var(--paper); box-shadow: 0 0 0 1px var(--lk-line) inset; color: var(--ink-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.fest b { font-size: 13px; color: var(--ink); line-height: 1.2; text-align: center; }
+.fest .fe { font-size: 26px; line-height: 1.1; }
+.fest.on { box-shadow: 0 0 0 2px var(--fc) inset; background: color-mix(in srgb, var(--fc) 9%, var(--paper)); }
+.gcardwrap { max-width: 420px; margin: 0 auto; }
+.gcardwrap canvas { width: 100%; height: auto; border-radius: 14px; display: block; }
+#gmsg { width: 100%; font: inherit; }
+.grow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--lk-line); }
+.grow.off span { color: var(--ink-3); text-decoration: line-through; }
+.grow input[type=date] { font: inherit; padding: 4px 6px; max-width: 150px; }
+.grow .chip { min-height: 30px; padding: 3px 12px; }

@@ -2,6 +2,15 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.49.0 (30 November 2026)
+
+- **Festival greetings** (CRM → Greetings):
+  - **Calendar:** Diwali, Holi, Raksha Bandhan, Eid, Christmas, New Year and other festivals through 2027. The owner can move a date, switch a festival off, or add occasions of their own (a shop anniversary, say).
+  - **Greeting card:** a card for each festival with your logo and business name, to share on your WhatsApp Status or a broadcast list. The Android app shares it straight to WhatsApp.
+  - **Messages:** a ready message in Hindi, English or both, which the owner can change for each festival. Tap **Send** next to each customer and WhatsApp opens with their own message from your own number, at no cost. Sends are marked, so staff can carry on from another phone.
+  - **Home reminder:** Home reminds you three days before each festival.
+- **Month-end statements:** the green Send buttons showed no text.
+
 ## 3.48.0 (30 November 2026)
 
 - **CRM** (Reports → CRM; side menu on a computer). Kept in Bahi only, nothing goes to Tally:
