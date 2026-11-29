@@ -3157,6 +3157,36 @@ async function cloudSection() {
   });
 }
 
+/* the company's logo and the signatory's signature, printed on Bahi's PDFs */
+async function brandSection() {
+  const el = $("#brsec"); if (!el) return;
+  if (!S.cid) { el.innerHTML = '<div class="block-title">Logo and signature</div><div class="info">Available after the first sync from Tally.</div>'; return; }
+  const c = S.companies.find((x) => x.id === S.cid) || {};
+  const b = await api(`/api/brand?cid=${S.cid}`);
+  const box = (kind, title, hint) => `<div class="brbox"><div class="brh"><b>${title}</b>${b[kind] ? `<button class="btn" data-brdel="${kind}">Remove</button>` : ""}</div>
+    <div class="brimg ${kind}">${b[kind] ? `<img src="/api/brand/img?cid=${S.cid}&kind=${kind}&v=${b[kind]}" alt="${title}">` : `<span>None yet</span>`}</div>
+    <label class="btn primary brup">${b[kind] ? "Change" : "Upload"} ${title.toLowerCase()}<input type="file" accept="image/*" data-brup="${kind}" hidden></label>
+    <p class="hint" style="margin:6px 0 0">${hint}</p></div>`;
+  el.innerHTML = `<div class="block-title"><span>Logo and signature</span><span>${h(c.name || "")}</span></div>
+    <div class="info">Printed on the PDFs Bahi makes for this company: invoices, quotations, vouchers, ledger statements and price lists. Tally's own prints aren't changed.</div>
+    ${box("logo", "Logo", "PNG or JPEG. Printed at the top left. A logo on a white or see-through background looks best; empty edges are trimmed.")}
+    ${box("sign", "Signature", "Sign on plain white paper and take a photo, or upload a scan. The paper becomes see-through and only the ink is printed, above “Authorised Signatory” on invoices, quotations and vouchers.")}
+    <div class="msg" id="brmsg" role="status" style="padding:0 14px 12px"></div>`;
+  el.querySelectorAll("[data-brup]").forEach((inp) => inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    $("#brmsg").textContent = "Uploading";
+    const r = await fetch(`/api/brand?cid=${S.cid}&kind=${inp.dataset.brup}`, { method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $("#brmsg").textContent = j.error || "Couldn't upload."; return; }
+    toast("Saved. New PDFs will show it."); brandSection().catch(fail);
+  });
+  el.querySelectorAll("[data-brdel]").forEach((btn) => btn.onclick = async () => {
+    if (!confirm("Remove it from the PDFs?")) return;
+    await fetch(`/api/brand/remove?cid=${S.cid}&kind=${btn.dataset.brdel}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    toast("Removed."); brandSection().catch(fail);
+  });
+}
+
 async function upiSection() {
   const el = $("#upisec");
   if (!el) return;
@@ -3217,6 +3247,7 @@ const SETTINGS = [
     ["language", "Language", "M4 5h9 M8.5 3v2 M6 5c0 4 3 7 6 8 M11 5c0 4-3 7-6 8 M13 21l4-10 4 10 M14.5 17h5"],
   ]],
   ["Customers and money", [
+    ["brand", "Logo and signature", "M4 5h16v14H4z M4 15l4-4 4 4 3-3 5 5 M15 9h.01"],
     ["upi", "UPI payments", "M7 4h11 M7 9h11 M7 4c6 0 6 9 0 9h-1l8 8"],
     ["links", "Customer links", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
     ["interest", "Interest on overdue bills", "M19 5L5 19 M7 7h.01 M17 17h.01"],
@@ -3236,7 +3267,7 @@ const settingsPart = () => (location.hash.split("/")[2] || "").split("?")[0] || 
 async function vSettingsMenu() {
   view.innerHTML = '<h1 class="title">Settings</h1><div class="empty">Loading ...</div>';
   const get = (u) => api(u).catch(() => null);
-  const [tg, it, upi, ln, us, bk, cl, cr] = await Promise.all([get("/api/telegram"), get("/api/interest"), get("/api/upi"), get("/api/links"), get("/api/users"), get("/api/backups"), get("/api/cloud"), get("/api/credit")]);
+  const [tg, it, upi, ln, us, bk, cl, cr, br] = await Promise.all([get("/api/telegram"), get("/api/interest"), get("/api/upi"), get("/api/links"), get("/api/users"), get("/api/backups"), get("/api/cloud"), get("/api/credit"), S.cid ? get(`/api/brand?cid=${S.cid}`) : null]);
   const off = typeof offlineInfo === "function" ? offlineInfo() : null;
   const upiOn = upi && upi.companies.some((c) => c.vpa);
   const st = {
@@ -3245,6 +3276,7 @@ async function vSettingsMenu() {
     language: hindiOn() ? "हिन्दी" : "English",
     android: window.BahiAndroid ? "Version " + h(BahiAndroid.version()) + (typeof BahiAndroid.lockOn === "function" && BahiAndroid.lockOn() ? " · locked" : "") : "",
     upi: upiOn ? "On" : '<span class="off">Off</span>',
+    brand: br ? ([br.logo ? "Logo" : "", br.sign ? "Signature" : ""].filter(Boolean).join(" · ") || '<span class="off">Not added</span>') : "",
     links: ln ? `${ln.links.length} given out` : "",
     interest: it ? (it.on ? `${it.rate}% a year` : '<span class="off">Off</span>') : "",
     credit: cr ? (cr.on ? `Over ${cr.days} days` : '<span class="off">Off</span>') : "",
@@ -3304,6 +3336,7 @@ async function vSettings(part) {
     <section class="page" id="intsec"></section>
     <section class="page" id="crsec"></section>
     <section class="page" id="upisec"></section>
+    <section class="page" id="brsec"></section>
     <section class="page" id="lnsec"></section>
     <section class="page" id="stsec"></section>
     <section class="page" id="tbsec"></section>
@@ -3334,7 +3367,7 @@ async function vSettings(part) {
       ${c.paused && S.sync.mode !== "paused" ? '<p class="hint" style="padding:0 14px"><span class="od">Syncing is paused for this company.</span></p>' : ""}
       <p class="hint" style="padding:0 14px 14px">If the company is still open in Tally, the next sync copies it again from scratch.</p>
     </section>`).join("")}`;
-  const PART = { sync: "#syncsec", offline: "#offsec", android: "[data-sec=android]", language: "[data-sec=language]", telegram: "#tgsec", interest: "#intsec", credit: "#crsec", upi: "#upisec",
+  const PART = { sync: "#syncsec", offline: "#offsec", android: "[data-sec=android]", language: "[data-sec=language]", telegram: "#tgsec", interest: "#intsec", credit: "#crsec", upi: "#upisec", brand: "#brsec",
     links: "#lnsec", staff: "#stsec", password: "[data-sec=password]", backups: "#tbsec, #bksec, #cbsec", companies: "[data-cid]" };
   const keep = PART[part] || "#syncsec";
   view.querySelectorAll(":scope > section.page").forEach((sec) => { sec.hidden = !sec.matches(keep); });
@@ -3401,6 +3434,7 @@ async function vSettings(part) {
   showStaff().catch(() => {});
   linksSection().catch(() => {});
   upiSection().catch(() => {});
+  brandSection().catch(() => {});
   (async () => {
     const cr = await api("/api/credit").catch(() => null);
     if (!cr || !$("#crsec")) return;

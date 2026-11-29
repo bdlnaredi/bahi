@@ -258,6 +258,10 @@ Last-year comparisons need last year's vouchers on the server. If they show *not
 
 Ledger, Vouchers, Dues, Sales by day and every Sales analysis tab have an **Excel** button. It downloads a `.csv` file of what's on screen, which opens in Excel, Google Sheets or WPS on the phone.
 
+## Logo and signature on PDFs
+
+**Settings → Logo and signature** (owner only, for the company showing now): upload the company's logo and the authorised signatory's signature. The logo prints at the top left of invoices, quotations, vouchers, ledger statements and price lists; the signature prints above "Authorised Signatory" on invoices, quotations and vouchers. For the signature, sign on plain white paper and take a photo: the paper becomes see-through, so only the ink prints. Empty edges are trimmed from both. **Remove** takes either off again. Tally's own prints aren't changed.
+
 ## Interest on a party's ledger
 
 Open a customer's or supplier's ledger and tap **Interest**. The switch turns interest on or off for that ledger; **Interest parameters** set how it's worked out, with Tally's own choices:

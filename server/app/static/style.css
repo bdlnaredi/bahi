@@ -1113,3 +1113,11 @@ a.lrow, a.lrow * { text-decoration: none; color: inherit; }
 .irow2 small { color: var(--ink-3); font-size: 12px; }
 .ipieces { background: var(--paper); font-size: 12.5px; color: var(--ink-2); border-bottom: 1px solid var(--lk-line); }
 .ipieces > div { padding: 6px 14px 6px 24px; }
+/* logo and signature */
+.brbox { padding: 12px 14px; border-top: 1px solid var(--lk-line); }
+.brh { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.brimg { display: grid; place-items: center; height: 110px; border: 1px dashed var(--rule); border-radius: 12px; margin-bottom: 10px;
+  background: repeating-conic-gradient(#f3f4f6 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+.brimg img { max-width: 90%; max-height: 96px; object-fit: contain; }
+.brimg span { color: var(--ink-3); font-size: 13px; background: #fff; padding: 2px 8px; border-radius: 6px; }
+.brup { display: inline-flex; cursor: pointer; }

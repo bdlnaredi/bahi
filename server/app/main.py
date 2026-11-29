@@ -40,6 +40,7 @@ import activity
 import cheques
 import stockcount
 import lkreports
+import brand
 import interest
 import gstr1
 import gstr3b
@@ -58,7 +59,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.44.0"
+APP_VERSION = "3.45.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -945,6 +946,35 @@ document.getElementById("a").addEventListener("change", function () {{
                 return self.send_json({"error": "Not allowed."}, 403)
             return self.send_json(insights.mark_sent(cid, str(data.get("party", ""))[:200], u.get("name") or "Owner"))
 
+        if path in ("/api/brand", "/api/brand/img", "/api/brand/remove"):
+            # the company's logo and signature for the PDFs: only the owner sees or changes them
+            if not u["owner"]:
+                return self.send_json({"error": "Only the owner can do that."}, 403)
+            co = next((c for c in store.companies() if str(c["id"]) == str(q.get("cid", ""))), None)
+            if not co:
+                return self.send_json({"error": "Pick a company first."}, 404)
+            kind = q.get("kind", "")
+            if path == "/api/brand/img":
+                if kind not in brand.KINDS or not brand.has(co["name"], kind):
+                    return self.send_json({"error": "not found"}, 404)
+                with open(brand.path(co["name"], kind), "rb") as fh:
+                    body = fh.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if method == "POST" and kind in brand.KINDS:
+                try:
+                    if path == "/api/brand/remove":
+                        self.body(1024)
+                        return self.send_json(brand.remove(co["name"], kind))
+                    return self.send_json(brand.save(co["name"], kind, self.body(brand.MAX_BYTES)))
+                except ValueError as e:
+                    return self.send_json({"error": str(e) if str(e) != "too large" else "Pick a picture smaller than 8 MB."}, 400)
+            return self.send_json(brand.info(co["name"]))
         if path == "/api/interest":
             if method == "POST":
                 if not u["owner"]:

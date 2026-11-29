@@ -181,12 +181,15 @@ class PDF:
         self.pages = []
         self.images = []          # (width px, height px, 1-bit stencil bytes)
         self.page_imgs = []
+        self.photos = []          # (width px, height px, RGB bytes, alpha bytes): the logo and signature
+        self.page_photos = []
         self.new_page()
 
     def new_page(self):
         self.cur = []
         self.pages.append(self.cur)
         self.page_imgs.append([])
+        self.page_photos.append([])
 
     def _stencil(self, x, y, s, size, bold, color):
         """Draws Unicode text (e.g. Hindi) with its baseline at y, as an image mask painted in `color`."""
@@ -276,6 +279,22 @@ class PDF:
         self.cur.append(b"q 0 0 0 rg %.3f 0 0 %.3f %.3f %.3f cm /Im%d Do Q" % (size, size, x, y, k))
         return True
 
+    def photo(self, img, x, y, max_w, max_h, align="left"):
+        """A colour picture (brand.for_pdf) fitted in max_w × max_h points, bottom at y; x is its left edge, or its
+        right edge with align="right". Returns (width, height) drawn, or (0, 0)."""
+        if not img:
+            return 0, 0
+        w, h = img[0], img[1]
+        k = min(max_w / w, max_h / h)
+        dw, dh = w * k, h * k
+        if align == "right":
+            x -= dw
+        n = len(self.photos)
+        self.photos.append(img)
+        self.page_photos[-1].append(n)
+        self.cur.append(b"q %.3f 0 0 %.3f %.3f %.3f cm /Ph%d Do Q" % (dw, dh, x, y, n))
+        return dw, dh
+
     def money(self, x, y, n, size=8, bold=False, sign=True):
         """Right-aligned amount at x, optionally with the rupee sign in front."""
         s = inr(n)
@@ -296,6 +315,15 @@ class PDF:
         imgs = [add(b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ImageMask true /Decode [0 1] /Interpolate false "
                     b"/Filter /FlateDecode /Length %d >>\nstream\n" % (w, h, len(z)) + z + b"\nendstream")
                 for w, h, z in ((w, h, zlib.compress(data, 9)) for w, h, data in self.images)]
+        phs = []
+        for w, h, rgb, alpha in self.photos:
+            za = zlib.compress(alpha, 9)
+            sm = add(b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 "
+                     b"/Filter /FlateDecode /Length %d >>\nstream\n" % (w, h, len(za)) + za + b"\nendstream")
+            zr = zlib.compress(rgb, 9)
+            phs.append(add(b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+                           b"/SMask %d 0 R /Interpolate true /Filter /FlateDecode /Length %d >>\nstream\n" % (w, h, sm, len(zr))
+                           + zr + b"\nendstream"))
         kids, total = [], len(self.pages)
         for i, ops in enumerate(self.pages, 1):
             extra = []
@@ -307,7 +335,8 @@ class PDF:
                 extra.append(b"BT 0 0 0 rg /F1 7.5 Tf %.2f 18 Td (" % (self.W - 28 - width(pg, 7.5)) + self._esc(pg) + b") Tj ET")
             stream = b"\n".join(ops + extra)
             cid = add(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
-            xo = b"".join(b"/Im%d %d 0 R " % (n, imgs[n]) for n in self.page_imgs[i - 1])
+            xo = b"".join(b"/Im%d %d 0 R " % (n, imgs[n]) for n in self.page_imgs[i - 1]) + \
+                b"".join(b"/Ph%d %d 0 R " % (n, phs[n]) for n in self.page_photos[i - 1])
             kids.append(add(b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] /Contents %d 0 R "
                             b"/Resources << /Font << /F1 %d 0 R /F2 %d 0 R /F3 %d 0 R /F4 %d 0 R >> /XObject << %s>> >> >>"
                             % (pages_id, self.W, self.H, cid, *fonts, xo)))
@@ -517,18 +546,25 @@ def invoice_pdf(d):
     def block_h(lines, label):
         return (10 if label else 0) + sum(10.5 for _ in lines) + 8
 
-    def draw_block(y, lines, label):
+    logo = _brand(d, "logo")
+    lgw = 0.0
+    if logo:                     # the logo at the left of the company's block, its text beside it
+        lgw = min(70.0, 52.0 * logo[0] / logo[1]) + 8
+
+    def draw_block(y, lines, label, off=0.0):
         y -= 10
         if label:
             p.text(L + 4, y, label, 7)
             y -= 10
         for t, f in lines:
-            for i, ln in enumerate(wrap(t, 8 if f == "R" else 9, lw, f == "B")):
-                p.text(L + 4, y, ln, 8 if f == "R" else 9, f)
+            for i, ln in enumerate(wrap(t, 8 if f == "R" else 9, lw - off, f == "B")):
+                p.text(L + 4 + off, y, ln, 8 if f == "R" else 9, f)
                 y -= 10.5
         return y
 
-    h1 = block_h(seller, None) + sum(10.5 * (len(wrap(t, 8, lw)) - 1) for t, f in seller)
+    h1 = block_h(seller, None) + sum(10.5 * (len(wrap(t, 8, lw - lgw)) - 1) for t, f in seller)
+    if logo:
+        h1 = max(h1, 66)
     h2 = block_h(consignee, who[0]) + sum(10.5 * (len(wrap(t, 8, lw)) - 1) for t, f in consignee)
     h3 = block_h(buyer, who[1]) + sum(10.5 * (len(wrap(t, 8, lw)) - 1) for t, f in buyer)
     show_consignee = base != "Purchase"
@@ -553,7 +589,9 @@ def invoice_pdf(d):
     p.box(L, bottom, R - L, right_h)
     p.line(mid, top, mid, bottom)
     # left blocks
-    y = draw_block(top, seller, None)
+    y = draw_block(top, seller, None, lgw)
+    if logo:
+        p.photo(logo, L + 4, top - 6 - min(52, (lgw - 8) * logo[1] / logo[0]), lgw - 8, 52)
     yb = top - h1
     if show_consignee:
         p.line(L, yb, mid, yb)
@@ -706,7 +744,7 @@ def invoice_pdf(d):
     # stretch the table so the footer sits at the page bottom, like Tally
     n_hsn = len({(i.get("hsn") or "") for i in items}) if tax_lines else 0
     foot_h = 18 + 30 + 11 * len(wrap(words(party_amt), 9, R - L - 8, True)) + \
-        ((24 + 11 * (n_hsn + 1) + 24) if tax_lines else 0) + 96 + (50 if d.get("upi") else 0)
+        ((24 + 11 * (n_hsn + 1) + 24) if tax_lines else 0) + 96 + (50 if d.get("upi") else 0) + (40 if _brand(d, "sign") else 0)
     end = 34 + foot_h if y - 6 > 34 + foot_h else y - 6
     col_lines(body_top, end)
     p.line(L, end, R, end)
@@ -807,7 +845,9 @@ def invoice_pdf(d):
 
     # declaration, bank, signature (and a UPI "scan to pay" code, when the company has a UPI ID)
     U = d.get("upi")
-    y = ensure(96 + (50 if U else 0), y)
+    sg = _brand(d, "sign")
+    tall = 40 if sg else 0                 # room for the signature above "Authorised Signatory"
+    y = ensure(96 + tall + (50 if U else 0), y)
     if y < top2:
         p.line(L, y, R, y, 0.3)
     half = L + (R - L) / 2
@@ -835,7 +875,7 @@ def invoice_pdf(d):
         p.text(L + 4, yy, ln, 8)
         yy -= 10
     sig_top = min(by, y - 12) - 2
-    bottom_y = y - 92 if not U else min(y - 92, sig_top - 86)
+    bottom_y = y - 92 - tall if not U else min(y - 92 - tall, sig_top - 86)
     p.line(half, sig_top, R, sig_top, 0.6)
     p.line(half, sig_top, half, bottom_y, 0.6)
     p.text(R - 4, sig_top - 11, f"for {d['company']}", 8.5, "B", "right")
@@ -843,6 +883,9 @@ def invoice_pdf(d):
         p.text(half + 86, bottom_y + 40, "Scan to pay with UPI", 8, "B")
         p.text(half + 86, bottom_y + 30, "₹" + inr(abs(V.get("amount") or 0)), 8)
         p.text(half + 86, bottom_y + 20, fit(U["vpa"], 7.5, R - half - 170), 7.5)
+    room = (sig_top - 16) - (bottom_y + 16)
+    if sg and room > 14:
+        p.photo(sg, R - 6, bottom_y + 16, min(160, R - half - (100 if U else 12)), min(room, 56), "right")
     p.text(R - 4, bottom_y + 6, "Authorised Signatory", 8, "R", "right")
     p.line(L, top2, L, bottom_y, 0.6)
     p.line(R, top2, R, bottom_y, 0.6)
@@ -1005,8 +1048,17 @@ def _eway_page(p, d, X, pname, pgst, pstate, ship_addr):
 
 # ---------------------------------------------------------------- Receipt / Payment / Journal
 
+def _brand(d, kind):
+    try:
+        import brand
+        return brand.for_pdf(d.get("company") or "", kind)
+    except Exception:
+        return None
+
+
 def _company_header(p, d, y):
     C = d.get("company_info") or {}
+    p.photo(_brand(d, "logo"), 36, y - 46, 110, 56)
     p.text(PDF.W / 2, y, d["company"], 12, "B", "center")
     for a in _with_pin(C.get("address", [])[:4], C.get("pincode", "")) + list(C.get("regs", [])):
         y -= 10
@@ -1102,6 +1154,7 @@ def accounting_pdf(d):
     left_sig = {"Receipt": "Receiver's Signature :", "Payment": "Receiver's Signature :"}.get(base, "")
     if left_sig:
         p.text(L, y, left_sig, 8.5)
+    p.photo(_brand(d, "sign"), R, y + 11, 150, 44, "right")
     p.text(R, y, "Authorised Signatory", 8.5, "R", "right")
     return p.output()
 
