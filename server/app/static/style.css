@@ -1086,3 +1086,30 @@ a.lrow, a.lrow * { text-decoration: none; color: inherit; }
 .outboxbar a { color: #7a4d00; text-decoration: none; font-weight: 600; }
 .obox .entry { border-left: 3px solid #f4b740; }
 .tcard .meta { font-size: 13px; color: var(--ink-3); margin-top: 2px; }
+/* interest on a party ledger */
+.intsec { padding: 12px 14px; }
+.intoggle { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.intoggle .meta { font-size: 13px; color: var(--ink-3); margin-top: 2px; }
+.switch { position: relative; width: 46px; height: 26px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch span { position: absolute; inset: 0; background: var(--rule); border-radius: 999px; transition: .2s; cursor: pointer; }
+.switch span::before { content: ""; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.switch input:checked + span { background: var(--lk-green); }
+.switch input:checked + span::before { transform: translateX(20px); }
+.switch input:disabled + span { opacity: .5; cursor: default; }
+.iset { margin-top: 10px; border-top: 1px solid var(--lk-line); padding-top: 8px; }
+.iset summary { cursor: pointer; color: var(--lk-green-ink); font-weight: 600; padding: 4px 0; }
+.iset .form { padding: 8px 0 0; }
+.intres { padding: 0; }
+.inttot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; background: var(--lk-chip); border-radius: 14px 14px 0 0; }
+.inttot b { font-size: 18px; }
+.inttot small { color: var(--ink-3); }
+.ihead, .irow2, .ipieces > div { display: grid; grid-template-columns: minmax(0, 1fr) 44px 98px; gap: 8px; padding: 9px 14px; align-items: center; }
+.ihead { font-size: 12px; color: var(--ink-3); border-bottom: 1px solid var(--lk-line); }
+.ihead span:not(:first-child), .irow2 .n, .ipieces .n { text-align: right; font-variant-numeric: tabular-nums; }
+.irow2 { width: 100%; border: 0; border-bottom: 1px solid var(--lk-line); background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.irow2 .t { display: grid; gap: 2px; min-width: 0; }
+.irow2 .t b { font-weight: 500; overflow-wrap: anywhere; }
+.irow2 small { color: var(--ink-3); font-size: 12px; }
+.ipieces { background: var(--paper); font-size: 12.5px; color: var(--ink-2); border-bottom: 1px solid var(--lk-line); }
+.ipieces > div { padding: 6px 14px 6px 24px; }

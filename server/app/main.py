@@ -40,6 +40,7 @@ import activity
 import cheques
 import stockcount
 import lkreports
+import interest
 import gstr1
 import gstr3b
 import insights  # noqa: E402
@@ -57,7 +58,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.43.0"
+APP_VERSION = "3.44.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -367,7 +368,7 @@ class Handler(BaseHTTPRequestHandler):
             return users.can(u, need[what])
         if what == "ledgers":
             return users.can(u, "ledgers") or users.can(u, "parties")
-        if what in ("ledger", "ledger_pdf"):
+        if what in ("ledger", "ledger_pdf", "interest"):
             return users.can(u, "ledgers") or (users.can(u, "parties") and unquote(q.get("name", "")) in store.party_names(cid))
         if what in ("voucher", "voucher_pdf"):
             if users.can(u, "vouchers"):
@@ -1249,6 +1250,19 @@ document.getElementById("a").addEventListener("change", function () {{
                     return self.send_json({"error": str(e)}, 400)
             return self.send_json({"codes": barcodes.codes(co["name"])})
 
+        mp = re.match(r"^/api/c/(\d+)/party_interest$", path)
+        if mp and method == "POST":
+            if not (self.user or {}).get("owner"):
+                return self.send_json({"error": "Only the owner can change interest."}, 403)
+            data = json.loads(self.body(8192) or b"{}")
+            cid, name = int(mp.group(1)), str(data.get("name") or "")
+            if name not in {l["name"] for l in store.ledgers(cid, "", "name")}:
+                return self.send_json({"error": "No such ledger."}, 404)
+            try:
+                interest.save_party(cid, name, data)
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 400)
+            return self.send_json(interest.calculate(cid, name, data.get("from"), data.get("to")))
         mp = re.match(r"^/api/c/(\d+)/tchanges_seen$", path)
         if mp and method == "POST":
             if not (self.user or {}).get("owner"):
@@ -1567,6 +1581,10 @@ document.getElementById("a").addEventListener("change", function () {{
                                  ids, q.get("flt", ""))
         elif what == "vmonths":
             out = store.voucher_months(cid, q.get("type", ""), f, t)
+        elif what == "interest":
+            out = interest.calculate(cid, name, f, t)
+            if out is None:
+                return self.send_json({"error": "not found"}, 404)
         elif what == "tchanges":
             out = store.tally_changes(cid, q.get("kind", ""))
         elif what == "tb":

@@ -1203,43 +1203,49 @@ def ledger_pdf(d):
     y -= 5
     p.line(cx["dr"] - 70, y, R, y, 0.5)
     p.line(cx["dr"] - 70, y - 2, R, y - 2, 0.5)
-    late = [b for b in d.get("bills") or [] if b.get("interest")]
-    if late:
+    ic_ = d.get("interest_calc") or {}
+    rows = ic_.get("rows") or []
+    st = ic_.get("settings") or {}
+    if st.get("on") and rows:
         y -= 26
         if y < 140:
             p.new_page()
             y = PDF.H - 60
-        p.text(L, y, f"Interest on overdue bills @ {d['interest_rate']:g}% p.a., up to {tdate(date.today().isoformat())}", 9, "B")
+        per = {"365": "365-day year", "cyear": "calendar year", "30": "30-day month", "cmonth": "calendar month"}.get(st.get("per"), "year")
+        p.text(L, y, f"Interest @ {st['rate']:g}% per {per}, {tdate(ic_['from'])} to {tdate(ic_['to'])}"
+               + (" (on the balance)" if st.get("mode") == "balance" else " (transaction by transaction)"), 9, "B")
         y -= 6
         p.line(L, y, R, y, 0.5)
         y -= 11
-        ic = [(L, "Bill", "left"), (L + 120, "Bill date", "left"), (L + 190, "Due date", "left"), (L + 300, "Days", "right"),
-              (L + 400, "Pending", "right"), (R, "Interest", "right")]
+        cols = [(L, "Particulars", "left"), (L + 215, "Amount", "right"), (L + 228, "From", "left"), (L + 288, "To", "left"),
+                (L + 372, "Days", "right"), (R, "Interest", "right")]
 
         def ihead(y):
-            for x, lab, al in ic:
+            for x, lab, al in cols:
                 p.text(x, y, lab, 8, "I", al)
             y -= 5
             p.line(L, y, R, y, 0.5)
             return y - 11
         y = ihead(y)
-        for b in late:
+        dc = lambda n: f"{inr(abs(n))} {'Dr' if n > 0 else 'Cr' if n < 0 else ''}".strip()
+        for r in rows:
             if y < 60:
                 p.text(R, y - 4, "Continued...", 7.5, "I", "right")
                 p.new_page()
                 y = ihead(PDF.H - 50)
-            p.text(L, y, b["ref"], whole(b["ref"], 8, 115), "R")
-            p.text(L + 120, y, tdate(b["date"]) if b.get("date") else "", 8)
-            p.text(L + 190, y, tdate(b["due"]) if b.get("due") else "", 8)
-            p.text(L + 300, y, str(b["interest_days"]), 8, "R", "right")
-            p.text(L + 400, y, inr(b["amount"]), 8, "R", "right")
-            p.text(R, y, inr(b["interest"]), 8, "R", "right")
+            label = "Balance" if st.get("mode") == "balance" else r["label"]
+            p.text(L, y, label, whole(label, 8, 150), "R")
+            p.text(L + 215, y, dc(r["amount"]), 8, "R", "right")
+            p.text(L + 228, y, tdate(r["from"]), 8)
+            p.text(L + 288, y, tdate(r["to"]), 8)
+            p.text(L + 372, y, str(r["days"]), 8, "R", "right")
+            p.text(R, y, dc(r["interest"]), 8, "R", "right")
             y -= 11
         y += 4
         p.line(L + 330, y, R, y, 0.5)
         y -= 11
         p.text(L + 330, y, "Total interest", 8.5, "B")
-        p.money(R, y, d["interest"], 8.5, True)
+        p.text(R, y, dc(ic_["total"]), 8.5, "B", "right")
     return p.output()
 
 

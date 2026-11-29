@@ -258,6 +258,20 @@ Last-year comparisons need last year's vouchers on the server. If they show *not
 
 Ledger, Vouchers, Dues, Sales by day and every Sales analysis tab have an **Excel** button. It downloads a `.csv` file of what's on screen, which opens in Excel, Google Sheets or WPS on the phone.
 
+## Interest on a party's ledger
+
+Open a customer's or supplier's ledger and tap **Interest**. The switch turns interest on or off for that ledger; **Interest parameters** set how it's worked out, with Tally's own choices:
+
+- **Calculate interest:** *transaction by transaction* (bill by bill: each bill earns interest on what's still unpaid against it, until it's settled) or *on the balance* (on the ledger's running balance, day by day).
+- **Rate** and **Per:** 365-day year, calendar year (366 days in a leap year), 30-day month or calendar month (28 to 31 days).
+- **On:** debit balances only (what the party owes you), credit balances only (what you owe them), or all balances.
+- **Applicability:** always, or past due date, with days after the due date (grace days). The due date is the bill date plus the credit days on the bill in Tally.
+- **Calculate from:** date of applicability, due date of invoice/ref, or effective date of transaction (the bill date, once it's past due). Tally's "date specified during entry" isn't offered: Tally doesn't send that date.
+- **Include transaction date** for amounts added and for amounts deducted. With Tally's usual choice (added: no, deducted: yes), a bill of 1 January paid on 31 January earns 30 days.
+- **Rounding:** not applicable, normal, upward or downward to the rupee.
+
+The tab shows the total for the period at the top (Dr: receivable from the party; Cr: payable to them) and a row for each bill (or each stretch of balance) with its days and interest; tap a row to see how part payments split it. The same figures go into the ledger PDF, Collect and WhatsApp reminders. Parties without settings of their own follow **Settings → Interest** (customers only). Nothing is posted in Tally.
+
 ## Changed in Tally
 
 Bahi keeps a copy of every voucher. When a voucher it already has comes back **edited** in Tally (amount, party, date, items, ledgers or narration changed), **cancelled**, or no longer comes back because it was **deleted**, it's listed in **Reports → Changed in Tally** (owner only) with exactly what changed: the old value crossed out, the new one next to it. A deleted voucher shows what it held. A voucher saved again with nothing changed (when an e-invoice or e-way bill is added, say) isn't listed.

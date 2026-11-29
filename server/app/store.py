@@ -1163,13 +1163,17 @@ def ledger(cid, name, d_from=None, d_to=None):
         # closing shown is Tally's own figure whenever Tally gave one; the entries are listed exactly as they are
         shown_close = tally_close if tally_close is not None else bal
         kind, bills = ledger_bills(c, cid, name)
-        return {"mismatch": [i for i in sync_issues(cid)["issues"] if i["ledger"] == name], "ledger": info, "from": f, "to": t, "opening": round(opening, 2),
+        import interest
+        ic = interest.calculate(cid, name, f, t)
+        on = bool(ic and ic["settings"].get("on"))
+        out = {"mismatch": [i for i in sync_issues(cid)["issues"] if i["ledger"] == name], "ledger": info, "from": f, "to": t, "opening": round(opening, 2),
                 "tally_closing": None if tally_close is None else round(tally_close, 2), "difference": diff if abs(diff) > 0.5 else 0.0,
                 "debit": round(dr, 2), "credit": round(cr, 2), "closing": round(shown_close, 2), "entries_total": round(bal, 2),
                 "entries": rows,
-                "bill_kind": kind, "bills": bills, "interest": round(sum(b.get("interest", 0) for b in bills), 2),
-                "interest_rate": interest_settings()["rate"] if interest_settings()["on"] else 0,
-                "company": comp["name"], "company_info": json.loads(comp["info"] or "{}")}
+                "bill_kind": kind, "bills": bills, "company": comp["name"], "company_info": json.loads(comp["info"] or "{}")}
+        # interest for the statement's period, as Tally works it out (Dr: the party pays it; Cr: payable to them)
+        out.update(interest_calc=ic, interest=round(ic["total"], 2) if on else 0.0, interest_rate=ic["settings"]["rate"] if on else 0)
+        return out
 
 
 def group(cid, name=""):
@@ -1440,10 +1444,11 @@ def _bill_links(c, cid):
     return links
 
 
-def _bills_from_vouchers(c, party, sign):
+def _bills_from_vouchers(c, party, sign, cid=None):
     """Rebuild pending bills of one party from bill allocations in synced vouchers."""
     rows = c.execute("""SELECT b.name, b.btype, b.amount, b.days, v.date FROM vbill b
-        JOIN voucher v ON v.id=b.voucher_id WHERE b.ledger=? ORDER BY v.date, v.id""", (party,)).fetchall()
+        JOIN voucher v ON v.id=b.voucher_id WHERE b.ledger=? AND (? IS NULL OR v.company_id=?) ORDER BY v.date, v.id""",
+                     (party, cid, cid)).fetchall()
     bills = {}
     for r in rows:
         if r["btype"] in ("Advance", "On Account") or not r["name"]:
@@ -1486,7 +1491,7 @@ def set_interest(on=None, rate=None, grace=None):
 
 def _party_bills(c, cid, kind, source):
     grp_name, sign = ("Sundry Debtors", 1) if kind == "receivable" else ("Sundry Creditors", -1)
-    parties = _rows(c, """SELECT l.name, l.closing * ? amount, l.mobile, l.phone,
+    parties = _rows(c, """SELECT l.name, l.chain, l.closing * ? amount, l.mobile, l.phone,
         (SELECT MAX(v.date) FROM vline vl JOIN voucher v ON v.id=vl.voucher_id
           WHERE v.company_id=l.company_id AND vl.ledger=l.name) last_txn
         FROM ledger l WHERE l.company_id=? AND l.chain LIKE ? AND l.closing * ? > 0.5""",
@@ -1500,7 +1505,7 @@ def _party_bills(c, cid, kind, source):
     today = date.today()
     links = _bill_links(c, cid)
     for p in parties:
-        bills = tally.get(p["name"], []) if source == "tally" else _bills_from_vouchers(c, p["name"], sign)
+        bills = tally.get(p["name"], []) if source == "tally" else _bills_from_vouchers(c, p["name"], sign, cid)
         diff = round(p["amount"] - sum(b["amount"] for b in bills), 2)
         if abs(diff) > 0.5:
             bills.append({"ref": "On account" if diff > 0 else "Advance / unadjusted",
@@ -1514,14 +1519,16 @@ def _party_bills(c, cid, kind, source):
             b["vid"] = links.get((p["name"], b["ref"]))
             b["amount"] = round(b["amount"], 2)
         bills.sort(key=lambda b: (b["date"] is None, b["date"] or ""))
-        ist = interest_settings()
+        # interest as Tally works it out, with this party's settings (or the general ones for customers)
+        import interest
+        got = interest.by_ref(cid, p["name"], p.get("chain", ""))
+        refs, itotal = (got[0], got[1]) if got else ({}, 0.0)
         for b in bills:
-            # simple interest from the due date (or the bill date when the bill has no credit period), after grace days
-            late = b["overdue"] if b["due"] else b["age"]
-            days = (late or 0) - ist["grace"]
-            b["interest_days"] = days if ist["on"] and b["amount"] > 0 and days > 0 else 0
-            b["interest"] = round(b["amount"] * ist["rate"] / 100 * b["interest_days"] / 365, 2) if b["interest_days"] else 0.0
-        p["interest"] = round(sum(b["interest"] for b in bills), 2)
+            x = refs.get(b["ref"])
+            b["interest_days"] = x["days"] if x else 0
+            b["interest"] = round(x["interest"] * sign, 2) if x else 0.0
+        p["interest"] = round(itotal * sign, 2)
+        p["interest_rate"] = got[2]["rate"] if got else 0
         p["bills"] = bills
         ages = [b["age"] for b in bills if b["age"] is not None and b["amount"] > 0]
         p["oldest_days"] = max(ages) if ages else None

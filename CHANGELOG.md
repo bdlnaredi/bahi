@@ -2,6 +2,15 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.44.0 (29 November 2026)
+
+- **Interest as Tally works it out:** each party ledger has an **Interest** tab with an on/off switch and Tally's parameters:
+  - Transaction by transaction (bill by bill, part payments reducing the bill from their date) or on the running balance.
+  - Rate per 365-day year, calendar year, 30-day month or calendar month, on debit, credit or all balances.
+  - Applicability always or past due date (with grace days); calculate from the date of applicability, the due date or the date of the transaction.
+  - Include the transaction date for amounts added and deducted, and rounding.
+- The tab lists each bill with its days and interest for the period; the ledger PDF, Collect and WhatsApp reminders use the same figures. Parties without settings of their own follow Settings → Interest (customers only).
+
 ## 3.43.0 (29 November 2026)
 
 - **Changed in Tally:** Bahi now notices when a voucher it already has is edited, cancelled or deleted in Tally, and lists it under Reports → Changed in Tally with exactly what changed (old value crossed out, new one next to it); a deleted voucher shows what it held. Saving a voucher again with nothing changed (adding an e-invoice, say) doesn't count. Home shows a red notice until you've looked, and Telegram sends an alert after the sync that found them (Settings → Telegram: on or off, and from how many days old, so correcting today's bills doesn't alert). Owner only.

@@ -1822,6 +1822,7 @@ async function vLedger(name) {
   const d = await api(cpath("ledger", { name, ...ledgerParams() }));
   const L = d.ledger, phone = digits(L.mobile || L.phone);
   const co = S.companies.find((c) => c.id === S.cid)?.name || "";
+  const isParty = /\|Sundry (Debtors|Creditors)\|/.test(d.ledger.chain || "");
   const isDebtor = d.closing > 0.5 && d.bill_kind === "receivable";
   const overdue = (d.bills || []).filter((b) => b.overdue > 0 && b.amount > 0);
   const waText = isDebtor ? reminderText(L.name, co, d.closing, overdue, d.interest, d.interest_rate) : `Dear ${L.name}, greetings from ${co}.`;
@@ -1840,7 +1841,7 @@ async function vLedger(name) {
   const word = flip ? (cl > 0.5 ? "Balance" : cl < -0.5 ? "Overdrawn" : "Nil balance")
     : cl > 0.5 ? (d.bill_kind === "payable" ? "Advance paid to them" : "You will receive") : cl < -0.5 ? (d.bill_kind === "receivable" ? "Advance from them" : "You owe") : "Settled, nothing due";
   const tone = flip ? (cl < -0.5 ? "out" : "in") : cl > 0.5 ? "in" : cl < -0.5 ? "out" : "nil";
-  const tab = pending.length && S.ltab === "bills" ? "bills" : "stmt";
+  const tab = pending.length && S.ltab === "bills" ? "bills" : isParty && S.ltab === "int" ? "int" : "stmt";
   view.classList.toggle("flip", flip);
   view.innerHTML = `
     <div class="crumbs"><a href="#/group/${enc(L.parent)}">${h(L.parent)}</a></div>
@@ -1863,10 +1864,11 @@ async function vLedger(name) {
       ${phone ? `<a class="btn wa" data-wa-party="${h(L.name)}" ${isDebtor ? 'data-wa-pay="1"' : ""} href="https://wa.me/${phone}?text=${enc(waText)}" target="_blank" rel="noopener">${ICON.wa}${isDebtor ? "Remind" : "WhatsApp"}</a><a class="btn ic" href="tel:+${phone}" aria-label="Call">${ICON.call}<span class="bl">Call</span></a>` : ""}
       <button class="btn ${phone ? "ic" : ""}" id="lmore" aria-label="More">${ICON.more}<span class="bl">More</span></button>
     </div>
-    ${pending.length ? `<div class="seg" role="tablist">
+    ${pending.length || isParty ? `<div class="seg" role="tablist">
         <button role="tab" data-ltab="stmt" aria-selected="${tab === "stmt"}">Statement</button>
-        <button role="tab" data-ltab="bills" aria-selected="${tab === "bills"}">Pending bills <span class="cnt">${pending.length}</span>${overdue.length ? '<span class="dotred" title="overdue"></span>' : ""}</button></div>` : ""}
-    ${tab === "bills" ? `<section class="page billsec">${billRows(pending)}</section>
+        ${pending.length ? `<button role="tab" data-ltab="bills" aria-selected="${tab === "bills"}">Pending bills <span class="cnt">${pending.length}</span>${overdue.length ? '<span class="dotred" title="overdue"></span>' : ""}</button>` : ""}
+        ${isParty ? `<button role="tab" data-ltab="int" aria-selected="${tab === "int"}">Interest${d.interest_calc && d.interest_calc.settings.on ? ' <span class="cnt">On</span>' : ""}</button>` : ""}</div>` : ""}
+    ${tab === "int" ? interestTab(d) : tab === "bills" ? `<section class="page billsec">${billRows(pending)}</section>
       <p class="hint" style="margin:0 4px 12px">Bills not yet settled, as on today. Tap one to open it.</p>` : `
     ${periodBar(d.from, d.to, "ledger")}
     ${d.entries.length > 1 ? `<div class="toolbar" role="group" aria-label="Show">
@@ -1885,7 +1887,8 @@ async function vLedger(name) {
             <div class="gitems" id="g${i}" hidden>${g.items.map(entryRow).join("")}</div>`; }).join("")}
       <div class="closing"><span>Closing balance</span>${drcr(d.closing)}</div>
     </section>`}`;
-  if (tab === "stmt") wirePeriod(d.from, d.to, "ledger");
+  if (tab === "stmt" || tab === "int") wirePeriod(d.from, d.to, "ledger");
+  if (tab === "int") wireInterest(d, name);
   const again = () => { const y = window.scrollY; vLedger(name).then(() => window.scrollTo(0, y)).catch(fail); };
   view.querySelectorAll("[data-ltab]").forEach((b) => b.onclick = () => { S.ltab = b.dataset.ltab; again(); });
   $("#sharepdf").onclick = () => sharePdf(pdfUrl, `${L.name} statement`, L.name, d.closing > 0.5);
@@ -1904,6 +1907,73 @@ async function vLedger(name) {
   });
   const es = $("#esort");
   if (es) es.onchange = () => { savePref("esort", es.value); again(); };
+}
+
+/* ---------------------------------------------------------------- interest on a party ledger, as Tally works it out */
+const IPER = [["365", "365-day year"], ["cyear", "Calendar year"], ["30", "30-day month"], ["cmonth", "Calendar month"]];
+const IBAL = [["dr", "Debit balances only"], ["cr", "Credit balances only"], ["all", "All balances"]];
+const IFROM = [["applicability", "Date of applicability"], ["due", "Due date of invoice/ref"], ["txn", "Effective date of transaction"]];
+const IROUND = [["none", "Not applicable"], ["normal", "Normal (nearest rupee)"], ["up", "Upward"], ["down", "Downward"]];
+const opt = (list, v) => list.map(([k, l]) => `<option value="${k}" ${String(v) === k ? "selected" : ""}>${l}</option>`).join("");
+function interestWords(s) {
+  const per = (IPER.find((x) => x[0] === s.per) || IPER[0])[1].toLowerCase();
+  return `${s.rate}% per ${per}, on ${(IBAL.find((x) => x[0] === s.bal) || IBAL[0])[1].toLowerCase()}, ${s.mode === "balance" ? "on the running balance" :
+    `transaction by transaction, ${s.applic === "always" ? "always" : `past due date${s.grace ? ` + ${s.grace} days` : ""}`}, from the ${(IFROM.find((x) => x[0] === s.calc_from) || IFROM[0])[1].toLowerCase()}`}`;
+}
+function interestTab(d) {
+  const ic = d.interest_calc, s = ic.settings, own = S.me.owner;
+  const dc = (n) => `${rupees(Math.abs(n))} ${n > 0 ? "Dr" : n < 0 ? "Cr" : ""}`;
+  const rows = ic.rows;
+  return `<section class="page intsec">
+    <div class="intoggle"><div><b>Calculate interest</b><div class="meta">${s.on ? h(interestWords(s)) : "Off for this ledger."}${s.own ? "" : " <i>(the general setting)</i>"}</div></div>
+      <label class="switch"><input type="checkbox" id="ion" ${s.on ? "checked" : ""} ${own ? "" : "disabled"} aria-label="Calculate interest"><span></span></label></div>
+    ${own ? `<details class="iset" ${s.on && !s.own ? "" : ""}><summary>Interest parameters</summary><form class="form" id="iform">
+      <label>Calculate interest<select name="mode"><option value="txn" ${s.mode !== "balance" ? "selected" : ""}>Transaction by transaction (bill-wise)</option><option value="balance" ${s.mode === "balance" ? "selected" : ""}>On the balance (simple)</option></select></label>
+      <div class="two"><label>Rate (%)<input name="rate" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="${s.rate}"></label><label>Per<select name="per">${opt(IPER, s.per)}</select></label></div>
+      <label>On<select name="bal">${opt(IBAL, s.bal)}</select></label>
+      <div class="txnonly"><div class="two"><label>Applicability<select name="applic"><option value="always" ${s.applic === "always" ? "selected" : ""}>Always</option><option value="past_due" ${s.applic !== "always" ? "selected" : ""}>Past due date</option></select></label>
+        <label>Days after due date<input name="grace" type="number" min="0" max="3650" inputmode="numeric" value="${s.grace}"></label></div>
+      <label>Calculate from<select name="calc_from">${opt(IFROM, s.calc_from)}</select></label></div>
+      <div class="block-title" style="padding:6px 0 0">Include transaction date for interest calculation</div>
+      <label><span><input type="checkbox" name="incl_added" ${s.incl_added ? "checked" : ""}> For amounts added</span></label>
+      <label><span><input type="checkbox" name="incl_deducted" ${s.incl_deducted ? "checked" : ""}> For amounts deducted</span></label>
+      <label>Rounding<select name="rounding">${opt(IROUND, s.rounding)}</select></label>
+      <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save for this ledger</button>${s.own ? '<button class="btn" type="button" id="ireset">Use the general setting</button>' : ""}</div>
+      <p class="hint" style="margin:0">Due dates come from the credit days on each bill in Tally. "Date specified during entry" isn't offered: Tally doesn't send that date. Nothing is posted in Tally; post the interest there with a debit (or credit) note when you decide to charge it.</p>
+    </form></details>` : ""}</section>
+    ${s.on ? `${periodBar(d.from, d.to, "ledger")}
+    <section class="page intres"><div class="inttot"><span>Interest ${ic.total > 0 ? "receivable from" : ic.total < 0 ? "payable to" : "for"} ${h(d.ledger.name)}<br><small>${fdate(ic.from)} to ${fdate(ic.to)}</small></span><b>${dc(ic.total)}</b></div>
+      ${rows.length ? `<div class="ihead"><span>${s.mode === "balance" ? "Balance" : "Transaction"}</span><span>Days</span><span>Interest</span></div>` +
+        rows.map((r, i) => `<button class="irow2" data-ir="${i}"><span class="t"><b>${h(s.mode === "balance" ? dc(r.amount) : r.label)}</b>
+          <small>${s.mode === "balance" ? "" : `${dc(r.amount)} · ${fdate(r.date)}${r.due !== r.date ? `, due ${fdate(r.due)}` : ""} · `}${fdate(r.from)} to ${fdate(r.to)}</small></span>
+          <span class="n">${r.days}</span><span class="n">${dc(r.interest)}</span></button>
+          ${r.pieces && r.pieces.length > 1 ? `<div class="ipieces" id="ip${i}" hidden>${r.pieces.map((p) => `<div><span>${dc(p.amount)} outstanding, ${fdate(p.from)} to ${fdate(p.to)}</span><span class="n">${p.days}</span><span class="n">${dc(p.interest)}</span></div>`).join("")}</div>` : ""}`).join("")
+        : '<div class="empty">No interest in this period with these parameters.</div>'}</section>
+    <p class="hint" style="margin:0 4px 14px">Worked out from the vouchers synced from Tally${s.mode === "balance" ? ", on the balance at the end of each day" : ", bill by bill: each bill earns interest on what's still unpaid against it; entries without a bill reference count on their own, and payments for bills from before the synced period reduce the opening balance"}. Tap a row to see its parts.</p>` : ""}`;
+}
+function wireInterest(d, name) {
+  const send = async (body) => {
+    const r = await fetch(cpath("party_interest"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, from: d.from, to: d.to, ...body }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { toast(j.error || "Couldn't save."); return false; }
+    return true;
+  };
+  const form = $("#iform");
+  const vals = () => {
+    const o = { ...d.interest_calc.settings };
+    if (form) ["mode", "rate", "per", "bal", "applic", "grace", "calc_from", "rounding"].forEach((k) => o[k] = form[k].value);
+    if (form) ["incl_added", "incl_deducted"].forEach((k) => o[k] = form[k].checked);
+    return o;
+  };
+  const redo = () => { const y = window.scrollY; vLedger(name).then(() => window.scrollTo(0, y)).catch(fail); };
+  const txnOnly = () => { if (form) form.querySelector(".txnonly").hidden = form.mode.value === "balance"; };
+  if (form) { form.mode.onchange = txnOnly; txnOnly(); }
+  const on = $("#ion");
+  if (on) on.onchange = async () => { if (await send({ ...vals(), on: on.checked })) { toast(on.checked ? "Interest is calculated for this ledger." : "Interest is off for this ledger."); redo(); } else on.checked = !on.checked; };
+  if (form) form.onsubmit = async (e) => { e.preventDefault(); if (await send({ ...vals(), on: true })) { toast("Saved."); redo(); } };
+  const rs = $("#ireset");
+  if (rs) rs.onclick = async () => { if (await send({ reset: true })) { toast("Back to the general setting."); redo(); } };
+  view.querySelectorAll("[data-ir]").forEach((b) => b.onclick = () => { const el = $(`#ip${b.dataset.ir}`); if (el) el.hidden = !el.hidden; });
 }
 
 function reminderText(name, co, total, overdue, interest = 0, rate = 0) {
@@ -3354,7 +3424,7 @@ async function vSettings(part) {
         <label>Rate, % a year<input type="number" name="rate" min="0" max="60" step="0.5" value="${it.rate}"></label>
         <label>Grace days after the due date<input type="number" name="grace" min="0" max="365" step="1" value="${it.grace}"></label>
         <button class="btn primary" type="submit">Save</button>
-        <p class="hint">Simple interest from each bill's due date (or its bill date when it has no credit period). It shows on Dues, ledgers and the follow-up list, goes into WhatsApp reminders, and the ledger PDF gets an interest table at the end. Nothing is posted in Tally.</p></form>`;
+        <p class="hint">The general setting for customers: worked out as Tally does, transaction by transaction (bill by bill), at this rate per 365-day year, on debit balances, from each bill's due date once it's past due (plus the grace days). For any party, open its ledger → <b>Interest</b> to switch it on or off and set its own parameters (per month or year, on debit, credit or all balances, always or past due, calculate from, include transaction dates, rounding). It shows on Collect, ledgers and the follow-up list, goes into WhatsApp reminders, and the ledger PDF gets an interest table. Nothing is posted in Tally.</p></form>`;
     $("#intf").onsubmit = async (e) => {
       e.preventDefault(); const f = e.target;
       try { await post("/api/interest", { on: f.on.checked, rate: f.rate.value, grace: f.grace.value }); toast("Saved."); vSettings(settingsPart()).catch(fail); } catch (err) { toast(err.message); }
