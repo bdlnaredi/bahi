@@ -31,6 +31,8 @@ PERMS = [
     ("e_item", "Add stock items"),
     ("e_stock", "Enter stock journals"),
     ("e_party", "Add customers and suppliers"),
+    ("crm", "CRM: customer timeline, notes, follow-ups and enquiries"),
+    ("wa_inbox", "WhatsApp inbox: read and reply to customers' messages"),
     ("e_direct", "Their entries go to Tally without your approval"),
 ]
 PERM_KEYS = {k for k, _ in PERMS}

@@ -277,6 +277,17 @@ If Meta says the sign-up is only for Tech Providers, enrol your business as one 
 
 The webhook address has to open from the internet over https. If Bahi is behind Cloudflare Access, add a Bypass rule for `/api/wa/webhook`; only messages signed with your app secret are accepted there.
 
+## CRM: follow-ups, enquiries, WhatsApp inbox
+
+**Reports → CRM** (or the CRM link in the side menu on a computer). Everything here is kept in Bahi only; nothing goes to Tally.
+
+- **Follow-ups:** anything to do for a customer or an enquiry (a call, a visit, a cheque to collect), with a date and who it's for: you or someone on your staff. They're listed as overdue, today and coming up; tick one when it's done, or move it to tomorrow or next week. Home shows how many are overdue or due today (staff see their own).
+- **Enquiries:** people who asked about your goods but aren't in Tally yet: name, mobile, place, what they want, likely value, where they came from and who's looking after them. Move each along (new, contacted, quoted, won, lost; Bahi asks why when one is lost), with its own notes and follow-ups. When one is won, **Make a party in Tally** opens the new party form already filled in.
+- **Timeline** (a tab on every customer's and supplier's ledger): their bills and payments from Tally, your notes on calls, visits and meetings, follow-ups, WhatsApp messages and payment reminders sent, newest first. Write a note or add a follow-up right there.
+- **WhatsApp inbox:** once WhatsApp is connected (see the statement bot below), every message to your business number is kept here, with the customer's name from Tally, photos, files and voice notes. Messages you send from the WhatsApp Business app on the phone show up too. You (or staff allowed to) can reply from Bahi within 24 hours of the customer's last message; that's WhatsApp's rule, and those replies are free. After that, write from the phone. A number that isn't a party can be saved as an enquiry.
+
+Staff need **CRM** (follow-ups, enquiries, notes, timeline) and/or **WhatsApp inbox** in their permissions. Staff can delete only the notes and follow-ups they wrote.
+
 ## Logo and signature on PDFs
 
 **Settings → Logo and signature** (owner only, for the company showing now): upload the company's logo and the authorised signatory's signature. The logo prints at the top left of invoices, quotations, vouchers, ledger statements and price lists; the signature prints above "Authorised Signatory" on invoices, quotations and vouchers. For the signature, sign on plain white paper and take a photo: the paper becomes see-through, so only the ink prints. Empty edges are trimmed from both. **Remove** takes either off again. Tally's own prints aren't changed.

@@ -417,7 +417,7 @@ function loading() { view.innerHTML = '<div class="skeleton"></div><div class="s
 function setTitle(back) {
   $("#back").hidden = !back;
   const tab = (location.hash.split("/")[1] || "home").split("?")[0];
-  const map = { "": "home", whatsnew: "reports", gstr: "reports", compare: "reports", reorder: "reports", profit: "reports", quotes: "reports", quote: "reports", duedates: "dues", reminders: "dues", ledger: "parties", group: "parties", item: "stock", daybook: "reports", voucher: "vouchers", pl: "reports", gst: "reports", check: "reports", settings: "reports", analysis: "reports", bs: "reports", dash: "reports", tb: "reports", changes: "reports", expenses: "reports", top: "reports", so: "reports", cashbook: "reports", collect: "dues", entries: "reports", new: "home", day: "reports", sales: "reports", stock: "stock", groups: "reports", godowns: "stock", brs: "reports", count: "stock", reorder: "stock" };
+  const map = { "": "home", whatsnew: "reports", gstr: "reports", compare: "reports", reorder: "reports", profit: "reports", quotes: "reports", quote: "reports", duedates: "dues", reminders: "dues", crm: "reports", ledger: "parties", group: "parties", item: "stock", daybook: "reports", voucher: "vouchers", pl: "reports", gst: "reports", check: "reports", settings: "reports", analysis: "reports", bs: "reports", dash: "reports", tb: "reports", changes: "reports", expenses: "reports", top: "reports", so: "reports", cashbook: "reports", collect: "dues", entries: "reports", new: "home", day: "reports", sales: "reports", stock: "stock", groups: "reports", godowns: "stock", brs: "reports", count: "stock", reorder: "stock" };
   const on = map[tab] || tab;
   document.querySelectorAll("#tabs a[data-tab]").forEach((a) => a.classList.toggle("on", a.dataset.tab === on));
   document.querySelectorAll("#tabs a[data-route]").forEach((a) => a.classList.toggle("on", a.dataset.route === tab));
@@ -577,7 +577,7 @@ function homeDraw(d, early) {
   view.innerHTML = `${days !== null && days >= 1 ? `<div class="warnbar"><span>⚠️</span><span style="flex:1">Sync pending since ${days} day${days === 1 ? "" : "s"}</span><a class="btn" style="min-height:34px;padding:4px 12px" href="#/check">Check</a></div>` : ""}
   <div class="qtiles">${qtile("#/einvoice", "eway", "eWay", 0, 'id="qewb"')}${qtile("#/einvoice", "einv", "eInvoice", 0, 'id="qirn"')}
     ${qtile("#/vouchers", "mine", "My Vouchers", 0, 'data-mine="1"')}${qtile("#/gstr3b", "gst", "GST")}${qtile("#/cheques", "cheque", "Cheques")}${qtile("#/brs", "brs", "Bank reco")}</div>
-  ${updatedCard()}<div id="remhome"></div><div id="stmthome"></div><div id="tgthome"></div>
+  ${updatedCard()}<div id="crmhome"></div><div id="remhome"></div><div id="stmthome"></div><div id="tgthome"></div>
   <section class="page summary">
     <div class="block-title">Summary</div>
     <div style="padding:0 16px 6px">${periodBar(d.from, d.to)}</div>
@@ -617,6 +617,7 @@ function homeDraw(d, early) {
   drawSales($("#chart"), d.monthly_sales, thisMonth);
   wireEntryBar();
   if (early) return;                                     // the rest once the fresh figures are in
+  homeCRM();
   if (scroll) { window.scrollTo(0, scroll); S.keepScroll = true; }   // the reader scrolled down meanwhile: stay there
   // the Android home-screen widget gets the latest figures
   if (window.BahiAndroid && typeof BahiAndroid.widget === "function") api(`/api/widget?cid=${S.cid}`).then((w) => { try { BahiAndroid.widget(JSON.stringify(w), String(S.cid)); } catch (e) {} }).catch(() => {});
@@ -1841,7 +1842,8 @@ async function vLedger(name) {
   const word = flip ? (cl > 0.5 ? "Balance" : cl < -0.5 ? "Overdrawn" : "Nil balance")
     : cl > 0.5 ? (d.bill_kind === "payable" ? "Advance paid to them" : "You will receive") : cl < -0.5 ? (d.bill_kind === "receivable" ? "Advance from them" : "You owe") : "Settled, nothing due";
   const tone = flip ? (cl < -0.5 ? "out" : "in") : cl > 0.5 ? "in" : cl < -0.5 ? "out" : "nil";
-  const tab = pending.length && S.ltab === "bills" ? "bills" : isParty && S.ltab === "int" ? "int" : "stmt";
+  const crmOn = isParty && can("crm");
+  const tab = pending.length && S.ltab === "bills" ? "bills" : isParty && S.ltab === "int" ? "int" : crmOn && S.ltab === "crm" ? "crm" : "stmt";
   view.classList.toggle("flip", flip);
   view.innerHTML = `
     <div class="crumbs"><a href="#/group/${enc(L.parent)}">${h(L.parent)}</a></div>
@@ -1867,8 +1869,9 @@ async function vLedger(name) {
     ${pending.length || isParty ? `<div class="seg" role="tablist">
         <button role="tab" data-ltab="stmt" aria-selected="${tab === "stmt"}">Statement</button>
         ${pending.length ? `<button role="tab" data-ltab="bills" aria-selected="${tab === "bills"}">Pending bills <span class="cnt">${pending.length}</span>${overdue.length ? '<span class="dotred" title="overdue"></span>' : ""}</button>` : ""}
-        ${isParty ? `<button role="tab" data-ltab="int" aria-selected="${tab === "int"}">Interest${d.interest_calc && d.interest_calc.settings.on ? ' <span class="cnt">On</span>' : ""}</button>` : ""}</div>` : ""}
-    ${tab === "int" ? interestTab(d) : tab === "bills" ? `<section class="page billsec">${billRows(pending)}</section>
+        ${isParty ? `<button role="tab" data-ltab="int" aria-selected="${tab === "int"}">Interest${d.interest_calc && d.interest_calc.settings.on ? ' <span class="cnt">On</span>' : ""}</button>` : ""}
+        ${crmOn ? `<button role="tab" data-ltab="crm" aria-selected="${tab === "crm"}">Timeline</button>` : ""}</div>` : ""}
+    ${tab === "crm" ? '<div id="crmtl"><div class="empty">Loading…</div></div>' : tab === "int" ? interestTab(d) : tab === "bills" ? `<section class="page billsec">${billRows(pending)}</section>
       <p class="hint" style="margin:0 4px 12px">Bills not yet settled, as on today. Tap one to open it.</p>` : `
     ${periodBar(d.from, d.to, "ledger")}
     ${d.entries.length > 1 ? `<div class="toolbar" role="group" aria-label="Show">
@@ -1889,6 +1892,7 @@ async function vLedger(name) {
     </section>`}`;
   if (tab === "stmt" || tab === "int") wirePeriod(d.from, d.to, "ledger");
   if (tab === "int") wireInterest(d, name);
+  if (tab === "crm") crmTimeline($("#crmtl"), L.name).catch((e) => { $("#crmtl").innerHTML = `<div class="empty">${h(e.message)}</div>`; });
   const again = () => { const y = window.scrollY; vLedger(name).then(() => window.scrollTo(0, y)).catch(fail); };
   view.querySelectorAll("[data-ltab]").forEach((b) => b.onclick = () => { S.ltab = b.dataset.ltab; again(); });
   $("#sharepdf").onclick = () => sharePdf(pdfUrl, `${L.name} statement`, L.name, d.closing > 0.5);
@@ -2525,6 +2529,7 @@ function reportCatalog() {
     ["lowstock", "stock", "Low Stock", "#/stockf/low", K], ["sgroups", "stock", "Stock Groups", "#/stockf/grp", K], ["stocksum", "stock", "Stock Summary", "#/stockf/sum", K],
     ["godowns", "stock", "Stock by Godown", "#/godowns", K], ["reorder", "stock", "Reorder List", "#/reorder", K], ["count", "stock", "Stock Count", "#/count", K], ["pricelist", "stock", "Price List", "#/pricelist", K],
     ["gstr1", "gst", "GSTR-1", "#/gstr1", A], ["gstr3b", "gst", "GSTR-3B", "#/gstr3b", A], ["einv", "gst", "e-Invoice and e-Way Bills", "#/einvoice", A],
+    ["crm", "more", "CRM: Follow-ups and Enquiries", "#/crm/tasks", can("crm")], ["wainbox", "more", "WhatsApp Inbox", "#/crm/wa", can("wa_inbox")],
     ["followup", "more", "Follow-up List", "#/collect", D], ["statements", "more", "Month-end Statements", "#/statements", D], ["duedates", "more", "Due Dates", "#/duedates", D],
     ["check", "more", "Sync Check", "#/check", S.me.owner], ["whatsnew", "more", "What's New", "#/whatsnew", true], ["settings", "more", "Settings", "#/settings", true],
   ].filter((r) => r[4] && (S.cid || r[1] === "more"));
@@ -3719,10 +3724,12 @@ async function showStaff() {
 async function vStaffHome() {
   const tiles = [["#/dues", "Dues", "Who owes what, with bills", can("dues")], ["#/collect", "Follow-up list", "Overdue and due this week", can("dues")],
     ["#/parties", "Ledgers", can("ledgers") ? "All ledgers" : "Customers and suppliers", canLedgers()], ["#/stock", "Stock", "Items in hand", can("stock")],
-    ["#/sales", "Sales by day", "Daily sales", can("sales")], ["#/vouchers", "Vouchers", "Search any voucher", can("vouchers")]].filter((t) => t[3]);
-  view.innerHTML = `<h1 class="title">Hello, ${h(S.me.name)}</h1>${entryBar()}
+    ["#/sales", "Sales by day", "Daily sales", can("sales")], ["#/vouchers", "Vouchers", "Search any voucher", can("vouchers")],
+    ["#/crm/tasks", "Follow-ups and enquiries", "Your follow-ups, enquiries, notes on parties", can("crm")], ["#/crm/wa", "WhatsApp inbox", "Customers' messages to the business number", can("wa_inbox")]].filter((t) => t[3]);
+  view.innerHTML = `<h1 class="title">Hello, ${h(S.me.name)}</h1>${entryBar()}<div id="crmhome"></div>
     <section class="page">${tiles.map(([href, n, m]) => `<a class="row" href="${href}"><div class="main"><div class="name">${n}</div><div class="meta">${m}</div></div><span class="chev"></span></a>`).join("")
       || '<div class="empty">The owner hasn\'t given you access to anything yet.</div>'}</section>`;
+  homeCRM();
 }
 
 /* ---------------------------------------------------------------- entries from the phone */
@@ -3897,17 +3904,18 @@ async function vNewItem() {
 async function vNewParty() {
   setTitle(true);
   const f = await api(cpath("entry_form", { kind: "party" }));
+  const pre = S.partyPrefill || {}; S.partyPrefill = null;
   const opt = (arr, sel) => arr.map((x) => `<option ${x === sel ? "selected" : ""}>${h(x)}</option>`).join("");
   view.innerHTML = `<h1 class="title">New party</h1>
     <section class="page"><form class="form" id="npf" style="padding-top:14px" autocomplete="off">
-      <label>Name<input name="name" required maxlength="100" placeholder="As it should appear in Tally"></label>
+      <label>Name<input name="name" required maxlength="100" placeholder="As it should appear in Tally" value="${h(pre.name || "")}"></label>
       <label>Customer or supplier<select name="group">${f.groups.map((g) => `<option value="${h(g)}">${g === "Sundry Debtors" ? "Customer (Sundry Debtors)" : g === "Sundry Creditors" ? "Supplier (Sundry Creditors)" : h(g)}</option>`).join("")}</select></label>
       <label>GSTIN (optional)<input name="gstin" maxlength="15" autocapitalize="characters" placeholder="e.g. 08ABCDE1234F1Z5"><span class="hint" id="npgst"></span></label>
       <label>State<select name="state"><option value="">Not set</option>${opt(f.states, "")}</select></label>
-      <div class="two"><label>Mobile (optional)<input name="mobile" type="tel" inputmode="tel" maxlength="14"></label>
+      <div class="two"><label>Mobile (optional)<input name="mobile" type="tel" inputmode="tel" maxlength="14" value="${h(pre.mobile || "")}"></label>
         <label>Credit days (optional)<input name="credit_days" type="number" min="0" max="999" inputmode="numeric" placeholder="e.g. 30"></label></div>
       <label>Email (optional)<input name="email" type="email" maxlength="100"></label>
-      <label>Address (optional)<textarea name="address" rows="3" maxlength="400" placeholder="One line per line of the address"></textarea></label>
+      <label>Address (optional)<textarea name="address" rows="3" maxlength="400" placeholder="One line per line of the address">${h(pre.address || "")}</textarea></label>
       <label>PIN code (optional)<input name="pincode" inputmode="numeric" maxlength="6" pattern="\\d{6}"></label>
       <button class="btn primary" type="submit">Save</button><div class="msg" id="npmsg" role="status"></div>
       <p class="hint">${S.me.owner || can("e_direct") ? "It goes into Tally the next time the Tally PC syncs, then shows under Ledgers." : "The owner approves it first, then it goes into Tally at the next sync."} Bahi only ever creates the party; a ledger Tally already has is never changed. Opening balances are entered in Tally.</p>
@@ -3922,6 +3930,8 @@ async function vNewParty() {
     const body = { kind: "party" };
     ["name", "group", "gstin", "state", "mobile", "credit_days", "email", "address", "pincode"].forEach((k) => body[k] = form[k].value);
     const btn = form.querySelector("button[type=submit]"); btn.disabled = true; $("#npmsg").textContent = "Saving";
+    // the enquiry it came from remembers the party's name, so its notes stay findable
+    if (pre.lead) await api(cpath("crm_lead", { id: pre.lead })).then((l) => crmPost({ act: "lead", ...l, notes: undefined, tasks: undefined, chat: undefined, staff: undefined, stage: "won", party: body.name })).catch(() => {});
     await sendEntry(body, $("#npmsg"));
     btn.disabled = false;
   };
@@ -4459,6 +4469,339 @@ function toast(msg) {
   t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2800);
 }
 
+/* ---------------------------------------------------------------- CRM
+   Follow-ups, enquiries (leads not yet in Tally), the WhatsApp inbox and each party's timeline. Kept in Bahi only:
+   nothing here goes to Tally. A won enquiry becomes a party through the normal "new party" entry. */
+const NOTEK = [["call", "Call"], ["visit", "Visit"], ["meeting", "Meeting"], ["whatsapp", "WhatsApp"], ["note", "Note"]];
+const NOTEI = { call: "📞", visit: "🚶", meeting: "🤝", whatsapp: "💬", note: "📝" };
+const STAGES = [["new", "New"], ["contacted", "Contacted"], ["quoted", "Quoted"], ["won", "Won"], ["lost", "Lost"]];
+const LSRC = [["walk-in", "Walk-in"], ["phone", "Phone call"], ["whatsapp", "WhatsApp"], ["referral", "Referral"], ["online", "Online"], ["other", "Other"]];
+const crmPost = (body) => api(cpath("crm"), { method: "POST", body: JSON.stringify(body) });
+const dayAdd = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+function dueWords(t) {
+  if (t.status === "done") return `done${t.done_by ? " by " + h(t.done_by) : ""}, ${ago(t.done_at)}`;
+  const n = Math.round((new Date(t.due + "T00:00") - new Date(iso(new Date()) + "T00:00")) / 864e5);
+  return n < 0 ? `<b class="od">${-n} day${n === -1 ? "" : "s"} late</b>` : n === 0 ? '<b class="warn-t">today</b>' : n === 1 ? "tomorrow" : fdate(t.due);
+}
+function msgTime(ts) {
+  const d = new Date(ts * 1000), now = new Date(), t = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  if (iso(d) === iso(now)) return t;
+  if (now - d < 6 * 864e5) return d.toLocaleDateString("en-IN", { weekday: "short" }) + " " + t;
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) + " " + t;
+}
+const staffOpts = (staff, sel) => `<option value="">${S.me.owner ? "Me (owner)" : "Me"}</option>${S.me.owner ? "" : `<option value="Owner" ${sel === "Owner" ? "selected" : ""}>Owner</option>`}${staff.filter((n) => n !== S.me.name).map((n) => `<option ${n === sel ? "selected" : ""}>${h(n)}</option>`).join("")}`;
+
+/* one follow-up, with a tick to mark it done */
+function taskRow(t, opts = {}) {
+  const ctx = opts.noParty ? "" : t.party ? `<a href="#/ledger/${enc(t.party)}">${h(t.party)}</a> · ` : t.lead ? `<a href="#/crm/lead/${t.lead}">${h(t.lead_name || "Enquiry")}</a> · ` : "";
+  const mine = S.me.owner || t.by === S.me.name;
+  return `<div class="row ctask ${t.status === "done" ? "done" : ""}"><button class="tick" data-tdone="${t.id}" data-st="${t.status === "done" ? "open" : "done"}" aria-label="${t.status === "done" ? "Not done yet" : "Mark done"}"></button>
+    <div class="main"><div class="name">${h(t.title)}</div><div class="meta">${ctx}${dueWords(t)}${t.assigned ? ` · for ${h(t.assigned)}` : t.by && t.by !== S.me.name ? ` · by ${h(t.by)}` : ""}</div>
+    ${t.status === "open" ? `<div class="chips"><button class="chip" data-tdue="${t.id}" data-d="1">Tomorrow</button><button class="chip" data-tdue="${t.id}" data-d="7">Next week</button>${mine ? `<button class="chip" data-tdel="${t.id}">Delete</button>` : ""}</div>` : ""}</div></div>`;
+}
+function wireTasks(root, after) {
+  root.querySelectorAll("[data-tdone]").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { await crmPost({ act: "task_update", id: +b.dataset.tdone, status: b.dataset.st }); if (b.dataset.st === "done") toast("Done."); after(); } catch (e) { toast(e.message); b.disabled = false; }
+  });
+  root.querySelectorAll("[data-tdue]").forEach((b) => b.onclick = async () => {
+    try { await crmPost({ act: "task_update", id: +b.dataset.tdue, due: dayAdd(+b.dataset.d) }); after(); } catch (e) { toast(e.message); }
+  });
+  root.querySelectorAll("[data-tdel]").forEach((b) => b.onclick = async () => {
+    if (!confirm("Delete this follow-up?")) return;
+    try { await crmPost({ act: "task_update", id: +b.dataset.tdel, delete: true }); after(); } catch (e) { toast(e.message); }
+  });
+}
+/* the form to add a follow-up; ctx fixes the party or the enquiry it's for */
+function taskForm(id, staff, ctx = {}, parties = null) {
+  return `<form class="form" id="${id}" autocomplete="off"><label>Follow-up<input name="title" required maxlength="300" placeholder="e.g. Collect cheque, send rates, visit the site"></label>
+    ${ctx.party || ctx.lead ? "" : `<label>Party (optional)<input name="party" list="${id}pl" maxlength="200" placeholder="Pick a customer or supplier"></label>${parties ? `<datalist id="${id}pl">${parties.map((p) => `<option value="${h(p)}">`).join("")}</datalist>` : ""}`}
+    <div class="two"><label>When<input name="due" type="date" required value="${iso(new Date())}"></label><label>For<select name="assigned">${staffOpts(staff, "")}</select></label></div>
+    <button class="btn primary" type="submit">Add follow-up</button></form>`;
+}
+function wireTaskForm(id, ctx, after) {
+  const f = $("#" + id);
+  if (!f) return;
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const b = Object.fromEntries(new FormData(f));
+    try { await crmPost({ act: "task", ...b, ...ctx }); toast("Follow-up added."); after(); } catch (err) { toast(err.message); }
+  };
+}
+/* a note: a call, a visit, anything said */
+function noteForm(id) {
+  return `<form class="form noteform" id="${id}"><div class="chips" role="radiogroup" aria-label="What was it">${NOTEK.filter(([k]) => k !== "whatsapp").map(([k, l], i) => `<label class="chip ${i === 0 ? "on" : ""}"><input type="radio" name="kind" value="${k}" ${i === 0 ? "checked" : ""}>${NOTEI[k]} ${l}</label>`).join("")}</div>
+    <label><span class="sr">What was said</span><textarea name="text" rows="2" required maxlength="2000" placeholder="What was said or agreed, e.g. Will pay 50,000 on Friday"></textarea></label>
+    <button class="btn primary" type="submit">Save note</button></form>`;
+}
+function wireNoteForm(id, ctx, after) {
+  const f = $("#" + id);
+  if (!f) return;
+  f.querySelectorAll("input[name=kind]").forEach((r) => r.onchange = () => f.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c.contains(f.querySelector("input[name=kind]:checked")))));
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await crmPost({ act: "note", kind: f.kind.value, text: f.text.value, ...ctx }); toast("Saved."); after(); } catch (err) { toast(err.message); }
+  };
+}
+function noteRow(n) {
+  const mine = S.me.owner || n.by === S.me.name;
+  const when = typeof n.at === "number" ? ago(n.at) : fdate(n.at.slice(0, 10)) + " " + n.at.slice(11, 16);
+  return `<div class="tl note"><span class="tli">${NOTEI[n.kind] || "📝"}</span><div class="tlb"><div class="tlt">${h(n.text)}</div>
+    <div class="meta">${(NOTEK.find((x) => x[0] === n.kind) || NOTEK[4])[1]} · ${h(n.by || "")} · ${when}${mine ? ` · <button class="linkbtn" data-ndel="${n.id}">Delete</button>` : ""}</div></div></div>`;
+}
+function wireNotes(root, after) {
+  root.querySelectorAll("[data-ndel]").forEach((b) => b.onclick = async () => {
+    if (!confirm("Delete this note?")) return;
+    try { await crmPost({ act: "del_note", id: +b.dataset.ndel }); after(); } catch (e) { toast(e.message); }
+  });
+}
+
+/* ---------------------------------------------------------------- the CRM screen */
+async function vCRM(tab) {
+  setTitle(true);
+  const tabs = [["tasks", "Follow-ups", can("crm")], ["leads", "Enquiries", can("crm")], ["wa", "WhatsApp", can("wa_inbox")]].filter((t) => t[2]);
+  if (!tabs.length) { view.innerHTML = '<div class="empty">The owner hasn\'t given you the CRM.</div>'; return; }
+  tab = tabs.some((t) => t[0] === tab) ? tab : tabs[0][0];
+  const counts = can("crm") ? await api(cpath("crm_counts")).catch(() => ({})) : {};
+  const nb = { tasks: (counts.overdue || 0) + (counts.today || 0), wa: counts.unread || 0 };
+  const head = `<div class="crumbs"><a href="#/reports">Reports</a></div><h1 class="title">CRM</h1>
+    ${tabs.length > 1 ? `<div class="seg crmseg" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-ct="${k}" aria-selected="${tab === k}">${l}${nb[k] ? ` <span class="cnt">${nb[k]}</span>` : ""}</button>`).join("")}</div>` : ""}`;
+  if (tab === "tasks") await crmTasks(head);
+  else if (tab === "leads") await crmLeads(head);
+  else await crmChats(head);
+  view.querySelectorAll("[data-ct]").forEach((b) => b.onclick = () => { location.hash = "#/crm/" + b.dataset.ct; });
+}
+
+async function crmTasks(head) {
+  if (S.tmine === undefined) S.tmine = !S.me.owner;
+  S.tview = S.tview || "open";
+  const d = await api(cpath("crm_tasks", { view: S.tview, mine: S.tmine ? (S.me.owner ? "" : S.me.name) : "" }));
+  const ts = d.tasks;
+  const grp = (k, label) => { const r = ts.filter((t) => t.when === k); return r.length ? `<div class="setgroup">${label} <span class="cnt">${r.length}</span></div><section class="page">${r.map((t) => taskRow(t)).join("")}</section>` : ""; };
+  view.innerHTML = `${head}
+    <div class="toolbar" role="group" aria-label="Show"><button class="chip ${S.tview === "open" ? "on" : ""}" data-tv="open">To do</button><button class="chip ${S.tview === "done" ? "on" : ""}" data-tv="done">Done</button>
+      ${S.me.owner ? "" : `<span style="flex:1"></span><button class="chip ${S.tmine ? "on" : ""}" data-tm="1">Mine</button><button class="chip ${!S.tmine ? "on" : ""}" data-tm="0">Everyone's</button>`}</div>
+    ${S.tview === "done" ? `<section class="page">${ts.map((t) => taskRow(t)).join("") || '<div class="empty">Nothing done in the last 60 days.</div>'}</section>`
+      : (grp("overdue", "Overdue") + grp("today", "Today") + grp("later", "Coming up")) || '<section class="page"><div class="empty">No follow-ups. Add one below, or from a party\'s Timeline.</div></section>'}
+    <details class="page addq" style="padding:0 16px" ${!ts.length && S.tview === "open" ? "open" : ""}><summary class="row"><b>+ Add a follow-up</b></summary>${taskForm("ctf", d.staff, {}, d.parties)}</details>
+    <p class="hint" style="margin:0 4px 14px">A follow-up is anything to do for a customer or an enquiry: a call, a visit, a cheque to collect. Give it to yourself or someone on your staff. Each person sees their own on Home. Kept in Bahi only; nothing goes to Tally.</p>`;
+  wireTasks(view, route);
+  wireTaskForm("ctf", {}, route);
+  view.querySelectorAll("[data-tv]").forEach((b) => b.onclick = () => { S.tview = b.dataset.tv; route(); });
+  view.querySelectorAll("[data-tm]").forEach((b) => b.onclick = () => { S.tmine = b.dataset.tm === "1"; route(); });
+}
+
+async function crmLeads(head) {
+  S.lstage = S.lstage || "";
+  const d = await api(cpath("crm_leads", { stage: S.lstage, q: S.leadq || "" }));
+  const all = Object.values(d.counts).reduce((a, b) => a + b, 0);
+  const openVal = ["new", "contacted", "quoted"].reduce((a, k) => a + (d.value[k] || 0), 0);
+  const pre = S.leadPrefill || {}; S.leadPrefill = null;
+  view.innerHTML = `${head}
+    ${all ? `<div class="toolbar" role="group" aria-label="Stage"><button class="chip ${!S.lstage ? "on" : ""}" data-ls="">All <span class="cnt">${all}</span></button>${STAGES.map(([k, l]) => d.counts[k] ? `<button class="chip ${S.lstage === k ? "on" : ""}" data-ls="${k}">${l} <span class="cnt">${d.counts[k]}</span></button>` : "").join("")}</div>
+      <input class="search" type="search" id="leadq" placeholder="Search name, mobile, place, what they want" aria-label="Search enquiries" value="${h(S.leadq || "")}">
+      ${openVal ? `<p class="subtitle" style="margin:0 4px 8px">Open enquiries worth <b>${rupees(openVal, false)}</b>${d.value.won ? ` · won ${rupees(d.value.won, false)}` : ""}</p>` : ""}` : ""}
+    <section class="page">${d.leads.map((l) => `<a class="row" href="#/crm/lead/${l.id}"><div class="main"><div class="name">${h(l.name)} <span class="stage st-${l.stage}">${STAGES.find((s) => s[0] === l.stage)[1]}</span></div>
+        <div class="meta">${[l.interest, l.place, (LSRC.find((s) => s[0] === l.source) || LSRC[5])[1]].filter(Boolean).map(h).join(" · ")}</div>
+        <div class="meta">${l.next_due ? `Next follow-up ${dueWords({ status: "open", due: l.next_due })}` : ["won", "lost"].includes(l.stage) ? "" : '<span class="warn-t">No follow-up set</span>'}${l.assigned ? ` · ${h(l.assigned)}` : ""}</div></div>
+        <div class="end">${l.value ? `<b>${short(l.value)}</b>` : ""}</div><span class="chev"></span></a>`).join("") || `<div class="empty">${all ? "None here." : "No enquiries yet. When someone asks about your goods, write it down here so it isn't forgotten."}</div>`}</section>
+    <details class="page addq" style="padding:0 16px" ${!all || pre.mobile ? "open" : ""}><summary class="row"><b>+ New enquiry</b></summary>${leadForm("clf", d.staff, pre, true)}</details>
+    <p class="hint" style="margin:0 4px 14px">Enquiries are people who asked but aren't in Tally yet. Move them along as you talk (contacted, quoted), and when they buy, make them a party in Tally in one tap.</p>`;
+  view.querySelectorAll("[data-ls]").forEach((b) => b.onclick = () => { S.lstage = b.dataset.ls; route(); });
+  const q = $("#leadq");
+  if (q) q.onchange = () => { S.leadq = q.value.trim(); route(); };
+  wireLeadForm("clf", null, (r) => { location.hash = "#/crm/lead/" + r.id; });
+}
+function leadForm(id, staff, l = {}, isNew = false) {
+  return `<form class="form" id="${id}" autocomplete="off"><label>Name<input name="name" required maxlength="120" value="${h(l.name || "")}" placeholder="Person or business"></label>
+    <div class="two"><label>Mobile<input name="mobile" type="tel" inputmode="tel" maxlength="14" value="${h(l.mobile || "")}"></label><label>Place<input name="place" maxlength="120" value="${h(l.place || "")}"></label></div>
+    <label>What they want<textarea name="interest" rows="2" maxlength="1000" placeholder="e.g. 500 bags cement for a new house">${h(l.interest || "")}</textarea></label>
+    <div class="two"><label>Likely value (₹)<input name="value" inputmode="decimal" value="${l.value || ""}"></label><label>Came from<select name="source">${LSRC.map(([k, t]) => `<option value="${k}" ${k === (l.source || "walk-in") ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
+    <label>Looked after by<select name="assigned">${staffOpts(staff, l.assigned || "")}</select></label>
+    ${isNew ? `<label>First follow-up (optional)<input name="follow" type="date"></label>` : ""}
+    <button class="btn primary" type="submit">${isNew ? "Save enquiry" : "Save changes"}</button></form>`;
+}
+function wireLeadForm(id, lead, after) {
+  const f = $("#" + id);
+  if (!f) return;
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const b = Object.fromEntries(new FormData(f));
+    b.value = +String(b.value || "").replace(/[^\d.]/g, "") || 0;
+    const follow = b.follow; delete b.follow;
+    try {
+      const r = await crmPost({ act: "lead", ...(lead ? { ...lead, notes: undefined, tasks: undefined, chat: undefined } : {}), ...b, ...(lead ? { id: lead.id } : {}) });
+      if (follow) await crmPost({ act: "task", lead: r.id, title: `Follow up ${b.name}`, due: follow, assigned: b.assigned });
+      toast("Saved."); after(r);
+    } catch (err) { toast(err.message); }
+  };
+}
+
+async function vLead(id) {
+  setTitle(true);
+  const l = await api(cpath("crm_lead", { id }));
+  const tel = digits(l.mobile);
+  const stage = STAGES.find((s) => s[0] === l.stage);
+  const save = (ch) => crmPost({ act: "lead", ...l, notes: undefined, tasks: undefined, chat: undefined, ...ch });
+  const again = () => { const y = window.scrollY; vLead(id).then(() => window.scrollTo(0, y)).catch(fail); };
+  view.innerHTML = `<div class="crumbs"><a href="#/crm/leads">Enquiries</a></div><h1 class="title">${h(l.name)}</h1>
+    <p class="subtitle">${[l.mobile, l.place].filter(Boolean).map(h).join(" · ")}${l.party ? ` · in Tally as <a href="#/ledger/${enc(l.party)}">${h(l.party)}</a>` : ""}</p>
+    <div class="actions top">
+      ${tel ? `${can("wa_inbox") && l.chat ? `<a class="btn wa" href="#/crm/chat/${l.chat.number}">${ICON.wa}Chat</a>` : `<a class="btn wa" href="https://wa.me/${tel}?text=${enc(`Dear ${l.name}, greetings from ${S.companies.find((c) => c.id === S.cid)?.name || ""}.`)}" target="_blank" rel="noopener">${ICON.wa}WhatsApp</a>`}
+        <a class="btn" href="tel:+${tel}">${ICON.call}Call</a>` : ""}
+      ${l.stage === "won" && !l.party && can("e_party") ? `<button class="btn primary" id="mkparty">Make a party in Tally</button>` : ""}
+    </div>
+    <div class="stagebar" role="group" aria-label="Stage">${STAGES.map(([k, t]) => `<button class="st-${k} ${k === l.stage ? "on" : ""}" data-stage="${k}" aria-pressed="${k === l.stage}">${t}</button>`).join("")}</div>
+    ${l.stage === "lost" && l.lost_reason ? `<p class="note">Lost: ${h(l.lost_reason)}</p>` : ""}
+    <section class="page"><div class="kv">
+      ${l.interest ? `<div><span>Wants</span><b>${h(l.interest)}</b></div>` : ""}
+      ${l.value ? `<div><span>Likely value</span><b>${rupees(l.value, false)}</b></div>` : ""}
+      <div><span>Came from</span><b>${(LSRC.find((s) => s[0] === l.source) || LSRC[5])[1]}</b></div>
+      <div><span>Looked after by</span><b>${h(l.assigned || l.by || "")}</b></div>
+      <div><span>Added</span><b>${new Date(l.at * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} by ${h(l.by)}</b></div></div></section>
+    <div class="setgroup">Follow-ups</div>
+    <section class="page">${l.tasks.map((t) => taskRow(t, { noParty: true })).join("") || '<div class="empty">No follow-up set.</div>'}
+      <details style="padding:0 16px"><summary class="row"><b>+ Add a follow-up</b></summary>${taskForm("ltf", [...new Set([l.assigned, ...(l.staff || [])].filter(Boolean))], { lead: l.id })}</details></section>
+    <div class="setgroup">Notes and calls</div>
+    <section class="page" style="padding-top:12px">${noteForm("lnf")}${l.notes.length ? `<div class="tlist" style="padding:0 16px 6px">${l.notes.map(noteRow).join("")}</div>` : ""}</section>
+    <details class="page addq" style="padding:0 16px"><summary class="row"><b>Edit details</b></summary>${leadForm("lef", l.staff || [], l)}</details>`;
+  wireTasks(view, again);
+  wireTaskForm("ltf", { lead: l.id }, again);
+  wireNoteForm("lnf", { lead: l.id }, again);
+  wireNotes(view, again);
+  wireLeadForm("lef", l, again);
+  view.querySelectorAll("[data-stage]").forEach((b) => b.onclick = async () => {
+    const st = b.dataset.stage;
+    if (st === l.stage) return;
+    let reason = l.lost_reason;
+    if (st === "lost") { reason = prompt("Why was it lost? (optional, e.g. price, bought elsewhere)", l.lost_reason || ""); if (reason === null) return; }
+    try { await save({ stage: st, lost_reason: reason || "" }); toast(st === "won" ? "Won. Make them a party in Tally when you're ready." : "Moved to " + STAGES.find((s) => s[0] === st)[1] + "."); again(); } catch (e) { toast(e.message); }
+  });
+  const mk = $("#mkparty");
+  if (mk) mk.onclick = () => { S.partyPrefill = { name: l.name, mobile: l.mobile, address: l.place, lead: l.id }; location.hash = "#/new/party"; };
+}
+
+/* ---------------------------------------------------------------- WhatsApp inbox */
+async function crmChats(head) {
+  const d = await api("/api/wa/chats" + (S.wq ? "?q=" + enc(S.wq) : ""));
+  view.innerHTML = `${head}
+    ${!d.connected ? `<p class="note warn">WhatsApp isn't connected yet. ${S.me.owner ? '<a href="#/settings/wabot">Connect it in Settings</a>' : "Ask the owner to connect it in Settings"}, and every message customers send to your business number shows up here.</p>` : ""}
+    ${d.chats.length || S.wq ? `<input class="search" type="search" id="wq" placeholder="Search name or number" aria-label="Search chats" value="${h(S.wq || "")}">` : ""}
+    <section class="page">${d.chats.map((c) => {
+      const p = c.preview || {};
+      const txt = p.kind && p.kind !== "text" ? `${{ image: "📷 Photo", document: "📄 File", audio: "🎤 Voice note", video: "🎬 Video", location: "📍 Location", sticker: "Sticker" }[p.kind] || ""}${p.text ? " " + p.text : ""}` : p.text || "";
+      return `<a class="row chatrow ${c.unread ? "unread" : ""}" href="#/crm/chat/${c.number}"><span class="av">${h((c.name || "+").slice(0, 1).toUpperCase())}</span>
+        <div class="main"><div class="name">${h(c.name || "+" + c.number)}${c.leads.length && !c.parties.length ? ' <span class="stage st-new">Enquiry</span>' : ""}</div>
+        <div class="meta">${p.dir !== "in" ? "You: " : ""}${h(txt.slice(0, 90))}</div></div>
+        <div class="end"><span class="meta">${msgTime(c.last)}</span>${c.unread ? `<span class="nbadge">${c.unread}</span>` : ""}</div></a>`; }).join("") || `<div class="empty">${S.wq ? "No chat matches." : "No messages yet."}</div>`}</section>
+    <p class="hint" style="margin:0 4px 14px">Messages to your business WhatsApp number, with the customer's name from Tally. You can reply here within 24 hours of their last message (WhatsApp's rule, and those replies are free). Messages you send from the WhatsApp Business app on the phone show up here too.</p>`;
+  const q = $("#wq");
+  if (q) q.onchange = () => { S.wq = q.value.trim(); route(); };
+}
+
+let chatPoll = null;
+async function vChat(number) {
+  setTitle(true);
+  clearInterval(chatPoll);
+  const d = await api("/api/wa/chat?number=" + enc(number));
+  const here = cidParty(d.parties);
+  const name = here ? here.party : d.parties[0]?.party || d.leads[0]?.name || "";
+  const media = (m) => {
+    let o = {}; try { o = JSON.parse(m.media || "{}"); } catch (e) {}
+    if (!o.id) return "";
+    const src = "/api/wa/media?id=" + enc(o.id);
+    if (m.kind === "image" || m.kind === "sticker") return `<a href="${src}" target="_blank" rel="noopener"><img class="wimg" src="${src}" alt="Photo" loading="lazy"></a>`;
+    if (m.kind === "audio") return `<audio controls preload="none" src="${src}"></audio>`;
+    if (m.kind === "video") return `<video controls preload="none" src="${src}" class="wimg"></video>`;
+    return `<a class="wfile" href="${src}" target="_blank" rel="noopener">📄 ${h(o.name || "File")}</a>`;
+  };
+  const tick = (m) => m.dir === "in" ? "" : m.status === "read" ? '<span class="wtick read">✓✓</span>' : m.status === "delivered" ? '<span class="wtick">✓✓</span>' : m.status === "failed" ? '<span class="od">not sent</span>' : '<span class="wtick">✓</span>';
+  let lastDay = "";
+  const bubbles = d.messages.map((m) => {
+    const day = iso(new Date(m.at * 1000));
+    const sep = day !== lastDay ? `<div class="wday">${day === iso(new Date()) ? "Today" : fdate(day)}</div>` : "";
+    lastDay = day;
+    return `${sep}<div class="wmsg ${m.dir === "in" ? "in" : "out"}">${media(m)}${m.text ? `<div class="wtxt">${h(m.text)}</div>` : ""}
+      <div class="wmeta">${m.dir === "echo" ? "from the phone · " : m.dir === "out" && m.by ? h(m.by) + " · " : ""}${new Date(m.at * 1000).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })} ${tick(m)}</div></div>`;
+  }).join("");
+  const hrs = Math.max(0, Math.round((d.closes - Date.now() / 1000) / 3600));
+  view.innerHTML = `<div class="crumbs"><a href="#/crm/wa">WhatsApp</a></div><h1 class="title">${h(name || "+" + d.number)}</h1>
+    <p class="subtitle">+${h(d.number)}${here ? ` · <a href="#/ledger/${enc(here.party)}">Ledger</a>` : d.parties.length ? ` · ${h(d.parties[0].party)} in ${h(d.parties[0].company)}` : ""}${d.leads.map((l) => ` · <a href="#/crm/lead/${l.id}">Enquiry</a>`).join("")}
+      ${!d.parties.length && !d.leads.length && can("crm") ? ` · <a href="#/crm/leads" id="mklead">Save as enquiry</a>` : ""}</p>
+    <section class="page wchat" id="wchat">${bubbles || '<div class="empty">No messages.</div>'}</section>
+    <form class="wreply" id="wrf">${d.open ? `<textarea name="text" rows="1" maxlength="4000" placeholder="Type a reply" required></textarea><button class="btn primary" type="submit" aria-label="Send">Send</button>`
+      : `<p class="hint" style="margin:0">WhatsApp lets you reply from here only within 24 hours of the customer's last message. Write from the WhatsApp Business app on the phone, or send their statement from the ledger.</p>`}</form>
+    ${d.open ? `<p class="hint" style="margin:4px 4px 14px">You can reply here for ${hrs ? `about ${hrs} more hour${hrs === 1 ? "" : "s"}` : "less than an hour"}. Every reply shows your name to your staff, not to the customer.</p>` : ""}`;
+  window.scrollTo(0, document.body.scrollHeight);
+  const ml = $("#mklead");
+  if (ml) ml.onclick = () => { S.leadPrefill = { mobile: d.number.slice(-10), source: "whatsapp" }; };
+  const f = $("#wrf");
+  if (f.text) {
+    f.text.oninput = () => { f.text.style.height = "auto"; f.text.style.height = Math.min(160, f.text.scrollHeight) + "px"; };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const b = f.querySelector("button"); b.disabled = true;
+      try { await api("/api/wa/reply", { method: "POST", body: JSON.stringify({ number: d.number, text: f.text.value }) }); vChat(number).catch(fail); }
+      catch (err) { toast(err.message); b.disabled = false; }
+    };
+  }
+  // new messages appear by themselves while the chat is open
+  const at = location.hash, n = d.messages.length;
+  chatPoll = setInterval(async () => {
+    if (location.hash !== at || document.hidden) { if (location.hash !== at) clearInterval(chatPoll); return; }
+    if (f.text && f.text.value) return;                 // don't redraw while typing
+    try { const x = await api("/api/wa/chat?number=" + enc(number)); if (x.messages.length !== n || x.messages.some((m, i) => m.status !== d.messages[i]?.status)) vChat(number).catch(() => {}); } catch (e) {}
+  }, 15000);
+}
+const cidParty = (ps) => (ps || []).find((p) => p.cid === S.cid);
+
+/* ---------------------------------------------------------------- a party's timeline (in the ledger) */
+async function crmTimeline(el, party) {
+  const d = await api(cpath("crm_timeline", { name: party }));
+  const staff = d.staff || [];
+  const draw = () => crmTimeline(el, party).catch((e) => toast(e.message));
+  const tasksOpen = d.open_tasks;
+  let lastDay = "";
+  const item = (i) => {
+    const day = String(i.at).slice(0, 10);
+    const sep = day !== lastDay ? `<div class="tlday">${day === iso(new Date()) ? "Today" : fdate(day)}</div>` : "";
+    lastDay = day;
+    if (i.type === "voucher") return `${sep}<a class="tl v" href="#/voucher/${i.vid}"><span class="tli">🧾</span><div class="tlb"><div class="tlt">${h(i.title)}</div><div class="meta">in Tally</div></div><div class="end">${drcr(i.amount)}</div></a>`;
+    if (i.type === "note") return sep + noteRow(i);
+    if (i.type === "task") return `${sep}<div class="tl"><span class="tli">${i.status === "done" ? "✅" : "⏰"}</span><div class="tlb"><div class="tlt">${h(i.title)}</div><div class="meta">Follow-up · ${dueWords(i)}${i.assigned ? " · for " + h(i.assigned) : ""}</div></div></div>`;
+    if (i.type === "wa") return `${sep}<a class="tl wa" href="#/crm/chat/${i.number}"><span class="tli">💬</span><div class="tlb"><div class="tlt">${h(i.text || ({ image: "Photo", document: "File", audio: "Voice note" }[i.kind] || i.kind))}</div><div class="meta">WhatsApp · ${i.dir === "in" ? "from them" : i.dir === "echo" ? "from the phone" : "sent" + (i.by ? " by " + h(i.by) : "")} · ${i.at.slice(11, 16)}</div></div></a>`;
+    if (i.type === "reminder") return `${sep}<div class="tl"><span class="tli">🔔</span><div class="tlb"><div class="tlt">Payment reminder sent</div><div class="meta">${h(i.by || "")}</div></div></div>`;
+    return "";
+  };
+  const chatNo = d.wa && d.numbers.length ? d.numbers[0] : "";
+  el.innerHTML = `${chatNo ? `<div class="actions" style="margin:0 0 10px"><a class="btn wa" href="#/crm/chat/${chatNo}">${ICON.wa}WhatsApp chat</a></div>` : ""}
+    <section class="page" style="padding-top:12px">${noteForm("pnf")}</section>
+    <div class="setgroup">Follow-ups ${tasksOpen.length ? `<span class="cnt">${tasksOpen.length}</span>` : ""}</div>
+    <section class="page">${tasksOpen.map((t) => taskRow(t, { noParty: true })).join("")}
+      <details style="padding:0 16px" ${tasksOpen.length ? "" : ""}><summary class="row"><b>+ Add a follow-up</b></summary>${taskForm("ptf", staff, { party })}</details></section>
+    <div class="setgroup">Timeline <span class="meta" style="font-weight:400">last ${Math.round((Date.now() - new Date(d.since)) / 864e5)} days</span></div>
+    <section class="page tlist" style="padding:4px 16px">${d.items.filter((i) => !(i.type === "task" && i.status === "open")).map(item).join("") || '<div class="empty">Nothing yet.</div>'}</section>
+    <p class="hint" style="margin:0 4px 14px">Everything with this party in one place: bills and payments from Tally, your notes and calls, follow-ups${d.wa ? ", WhatsApp messages" : ""} and reminders sent. Notes stay in Bahi; nothing goes to Tally.</p>`;
+  wireNoteForm("pnf", { party }, draw);
+  wireTaskForm("ptf", { party }, draw);
+  wireTasks(el, draw);
+  wireNotes(el, draw);
+}
+
+/* Home: what's waiting in the CRM */
+function homeCRM() {
+  if (!can("crm") && !can("wa_inbox")) return;
+  const go = (c) => {
+    const el = $("#crmhome");
+    if (!el) return;
+    const n = (c.overdue || 0) + (c.today || 0);
+    el.innerHTML = (n ? `<a class="newver remind" href="#/crm/tasks"><span class="nv-i">⏰</span><span><b>${n} follow-up${n === 1 ? "" : "s"}${S.me.owner ? "" : " for you"}</b>: ${[c.overdue ? `${c.overdue} overdue` : "", c.today ? `${c.today} for today` : ""].filter(Boolean).join(", ")}</span><span class="chev"></span></a>` : "")
+      + (c.unread ? `<a class="newver remind" href="#/crm/wa"><span class="nv-i">💬</span><span><b>${c.unread} unread WhatsApp chat${c.unread === 1 ? "" : "s"}</b></span><span class="chev"></span></a>` : "");
+  };
+  if (can("crm")) api(cpath("crm_counts")).then(go).catch(() => {});
+  else api("/api/wa/chats").then((r) => go({ unread: r.chats.filter((c) => c.unread).length })).catch(() => {});
+}
+
 async function route() {
   offlineSeen = false;
   const [path, qs] = location.hash.slice(1).split("?");
@@ -4532,6 +4875,7 @@ async function route() {
       case "quote": await (parts[1] === "new" || parts[2] === "edit" ? vQuoteForm(parts[1] === "new" ? null : +parts[1]) : vQuote(+parts[1])); break;
       case "compare": await vCompare(parts[1], parts[2]); break;
       case "reminders": await vReminders(); break;
+      case "crm": await (parts[1] === "lead" ? vLead(+parts[2]) : parts[1] === "chat" ? vChat(parts[2]) : vCRM(parts[1])); break;
       default: await vHome();
     }
     wireEntryBar();

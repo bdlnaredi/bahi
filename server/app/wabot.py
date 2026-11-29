@@ -125,6 +125,27 @@ def _api(s, path, payload=None, body=None, ctype="application/json", method=None
         raise RuntimeError(f"Can't reach Meta: {e}")
 
 
+def reply(to, text, by):
+    """A message typed in Bahi's WhatsApp inbox. WhatsApp allows it only within 24 hours of the customer's last
+    message (Meta doesn't charge for those)."""
+    s = load()
+    if not (s.get("token") and s.get("phone_id")):
+        raise RuntimeError("WhatsApp isn't connected (Settings → WhatsApp statement bot).")
+    text = (text or "").strip()
+    if not text:
+        raise RuntimeError("Type a message.")
+    return send_text(s, re.sub(r"\D", "", to), text, by=by)
+
+
+def media(media_id):
+    """(bytes, mime) of a photo or file a customer sent, fetched from Meta."""
+    s = load()
+    info = _api(s, re.sub(r"\D", "", media_id))
+    req = urllib.request.Request(info["url"], headers={"Authorization": f"Bearer {s['token']}"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read(), info.get("mime_type", "application/octet-stream")
+
+
 def check():
     """Ask Meta about the number, to show it's connected."""
     s = load()
@@ -138,24 +159,37 @@ def check():
     return {"number": s["number"], "name": s["name"], "quality": r.get("quality_rating", "")}
 
 
-def send_text(s, to, text, reply_to=None):
+def send_text(s, to, text, reply_to=None, by="Bahi bot"):
     msg = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to, "type": "text",
            "text": {"preview_url": True, "body": text[:4000]}}
     if reply_to:
         msg["context"] = {"message_id": reply_to}
-    return _api(s, f"{s['phone_id']}/messages", msg)
+    r = _api(s, f"{s['phone_id']}/messages", msg)
+    _sent(r, to, "text", text, "", by)
+    return r
 
 
-def send_pdf(s, to, data, filename, caption):
+def _sent(r, to, kind, text, media, by):
+    try:
+        import crm
+        wid = ((r or {}).get("messages") or [{}])[0].get("id", "")
+        crm.wa_store(wid, to, "out", kind, text, media, by, time.time(), "sent")
+    except Exception as e:
+        print("wa keep failed:", e)
+
+
+def send_pdf(s, to, data, filename, caption, by="Bahi bot"):
     b = uuid.uuid4().hex
     body = (f"--{b}\r\nContent-Disposition: form-data; name=\"messaging_product\"\r\n\r\nwhatsapp\r\n"
             f"--{b}\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\napplication/pdf\r\n"
             f"--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n"
             f"Content-Type: application/pdf\r\n\r\n").encode() + data + f"\r\n--{b}--\r\n".encode()
     media = _api(s, f"{s['phone_id']}/media", body=body, ctype=f"multipart/form-data; boundary={b}")
-    return _api(s, f"{s['phone_id']}/messages", {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to,
-                                                   "type": "document", "document": {"id": media["id"], "filename": filename,
-                                                                                    "caption": caption[:1000]}})
+    r = _api(s, f"{s['phone_id']}/messages", {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to,
+                                                "type": "document", "document": {"id": media["id"], "filename": filename,
+                                                                                 "caption": caption[:1000]}})
+    _sent(r, to, "document", caption, json.dumps({"id": media["id"], "mime": "application/pdf", "name": filename}), by)
+    return r
 
 
 # ---------------------------------------------------------------- linking the WhatsApp Business app (coexistence)
@@ -245,12 +279,39 @@ def receive(raw, signature):
                 for m in v.get("message_echoes", []) + v.get("messages", []):
                     if m.get("to"):
                         _human[m["to"]] = time.time()
+                        _keep(m, "echo", m["to"], "You (phone)")
                 continue
             if ch.get("field") not in (None, "messages"):
                 continue                       # contacts and chat history synced from the phone: not for Bahi
+            for st in v.get("statuses", []):   # sent / delivered / read ticks for what Bahi sent
+                try:
+                    import crm
+                    crm.wa_status(st.get("id", ""), st.get("status", ""))
+                except Exception:
+                    pass
             for m in v.get("messages", []):
+                _keep(m, "in", m.get("from", ""))
                 threading.Thread(target=_handle_safe, args=(m,), daemon=True).start()
     return True
+
+
+def _keep(m, direction, number, by=""):
+    """Every message goes into the CRM's WhatsApp inbox."""
+    try:
+        import crm
+        t = m.get("type", "text")
+        media = ""
+        text = _text_of(m)
+        if t in ("image", "document", "audio", "video", "sticker"):
+            o = m.get(t, {})
+            media = json.dumps({"id": o.get("id", ""), "mime": o.get("mime_type", ""), "name": o.get("filename", "")})
+            text = o.get("caption", "") or text
+        elif t == "location":
+            loc = m.get("location", {})
+            text = f"Location: {loc.get('name', '')} {loc.get('latitude', '')},{loc.get('longitude', '')}".strip()
+        crm.wa_store(m.get("id", ""), number, direction, t, text, media, by, float(m.get("timestamp") or time.time()))
+    except Exception as e:
+        print("wa keep failed:", e)
 
 
 def _text_of(m):

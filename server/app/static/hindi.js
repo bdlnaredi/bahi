@@ -80,6 +80,18 @@ const HI = {
   "Interest": "ब्याज", "Calculate interest": "ब्याज की गणना करें", "Interest parameters": "ब्याज की शर्तें", "Save for this ledger": "इस लेजर के लिए सेव करें",
   "Logo and signature": "लोगो और हस्ताक्षर", "Logo": "लोगो", "Signature": "हस्ताक्षर", "Remove": "हटाएँ",
   "WhatsApp statement bot": "व्हाट्सऐप स्टेटमेंट बॉट", "Check connection": "कनेक्शन जाँचें", "Recent requests": "हाल के अनुरोध",
+  // CRM
+  "CRM": "CRM", "Follow-ups": "फ़ॉलो-अप", "Enquiries": "पूछताछ", "WhatsApp": "WhatsApp", "To do": "करना है", "Done": "हो गया", "Mine": "मेरे", "Everyone's": "सबके",
+  "Today": "आज", "Coming up": "आने वाले", "Tomorrow": "कल", "Next week": "अगले हफ़्ते",
+  "+ Add a follow-up": "+ फ़ॉलो-अप जोड़ें", "Add follow-up": "फ़ॉलो-अप जोड़ें", "When": "कब", "For": "किसके लिए",
+  "+ New enquiry": "+ नई पूछताछ", "Save enquiry": "पूछताछ सेव करें", "Save changes": "बदलाव सेव करें", "Edit details": "विवरण बदलें",
+  "New": "नई", "Contacted": "बात हुई", "Quoted": "रेट दिए", "Won": "मिल गया", "Lost": "हाथ से गया",
+  "Name": "नाम", "Mobile": "मोबाइल", "Place": "जगह", "What they want": "क्या चाहिए", "Likely value (₹)": "अनुमानित कीमत (₹)", "Came from": "कहाँ से आए",
+  "Looked after by": "कौन देख रहा है", "First follow-up (optional)": "पहला फ़ॉलो-अप (ज़रूरी नहीं)", "Wants": "चाहिए", "Likely value": "अनुमानित कीमत", "Added": "जोड़ा",
+  "Notes and calls": "नोट और कॉल", "Save note": "नोट सेव करें", "Call": "कॉल", "Visit": "मुलाक़ात", "Meeting": "मीटिंग", "Chat": "चैट",
+  "Timeline": "टाइमलाइन", "WhatsApp chat": "WhatsApp चैट", "Make a party in Tally": "Tally में पार्टी बनाएँ", "Type a reply": "जवाब लिखें",
+  "Save as enquiry": "पूछताछ में सेव करें", "No follow-up set.": "कोई फ़ॉलो-अप नहीं।", "No follow-up set": "कोई फ़ॉलो-अप नहीं", "No messages yet.": "अभी कोई संदेश नहीं।",
+  "Follow-ups and enquiries": "फ़ॉलो-अप और पूछताछ", "WhatsApp inbox": "WhatsApp इनबॉक्स", "WhatsApp Inbox": "WhatsApp इनबॉक्स", "CRM: Follow-ups and Enquiries": "CRM: फ़ॉलो-अप और पूछताछ",
 };
 const HI_ATTR = { "Search items": "आइटम खोजें", "Find an item": "आइटम खोजें", "Search": "खोजें", "Search ledgers": "लेजर खोजें", "Search vouchers": "वाउचर खोजें" };
 

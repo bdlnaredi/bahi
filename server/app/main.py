@@ -42,6 +42,7 @@ import stockcount
 import lkreports
 import brand
 import wabot
+import crm
 import interest
 import gstr1
 import gstr3b
@@ -60,7 +61,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.47.0"
+APP_VERSION = "3.48.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -359,6 +360,7 @@ class Handler(BaseHTTPRequestHandler):
                 "duedates": "dues", "reminders": "dues", "compare": "accounts",
                 "reorder": "stock", "profit": "accounts", "cashflow": "accounts", "lostcust": "dues", "statements": "dues",
                 "target": "sales", "pricelist": "stock", "pricelist_pdf": "stock", "yearend": "accounts",
+                "crm_timeline": "crm", "crm_tasks": "crm", "crm_leads": "crm", "crm_lead": "crm", "crm_counts": "crm",
                 "einvoice": "accounts", "gstr_one": "accounts", "gstr_three": "accounts", "tds": "accounts", "cheques": "accounts", "stockcounts": "stock", "stockcount": "stock"}
         if what == "export":
             w = q.get("what", "")
@@ -993,6 +995,61 @@ document.getElementById("a").addEventListener("change", function () {{
                 except ValueError as e:
                     return self.send_json({"error": str(e) if str(e) != "too large" else "Pick a picture smaller than 8 MB."}, 400)
             return self.send_json(brand.info(co["name"]))
+        mp = re.match(r"^/api/c/(\d+)/crm$", path)
+        if mp and method == "POST":
+            cid = int(mp.group(1))
+            co = next((c for c in store.companies() if c["id"] == cid), None)
+            if not co or not (u["owner"] or (users.can(u, "crm") and users.can_company(u, co["name"]))):
+                return self.send_json({"error": "Not allowed."}, 403)
+            data = json.loads(self.body(32768) or b"{}")
+            by = u.get("name") or "Owner"
+            act = data.get("act")
+            try:
+                if act == "note":
+                    return self.send_json(crm.add_note(cid, data.get("party"), data.get("kind"), data.get("text"), by, data.get("lead")))
+                if act == "del_note":
+                    return self.send_json({"ok": crm.delete_note(int(data.get("id") or 0), u)})
+                if act == "task":
+                    return self.send_json(crm.add_task(cid, data, by))
+                if act == "task_update":
+                    return self.send_json(crm.update_task(int(data.get("id") or 0), data, u))
+                if act == "lead":
+                    return self.send_json(crm.save_lead(cid, data, by, int(data["id"]) if data.get("id") else None))
+            except PermissionError as e:
+                return self.send_json({"error": str(e)}, 403)
+            except (TypeError, ValueError) as e:
+                return self.send_json({"error": str(e) or "Check what you entered."}, 400)
+            return self.send_json({"error": "unknown action"}, 400)
+        if path.startswith("/api/wa/") and path != "/api/wa/webhook":
+            # the WhatsApp inbox: owner, or staff allowed to use it
+            if not (u["owner"] or users.can(u, "wa_inbox")):
+                return self.send_json({"error": "Not allowed."}, 403)
+            if path == "/api/wa/chats":
+                return self.send_json({"chats": crm.chats(unquote(q.get("q", ""))), "connected": wabot.public()["configured"]})
+            if path == "/api/wa/chat":
+                return self.send_json(crm.chat(q.get("number", "")))
+            if path == "/api/wa/reply" and method == "POST":
+                data = json.loads(self.body(16384) or b"{}")
+                if not crm.chat(str(data.get("number") or ""), False)["open"]:
+                    return self.send_json({"error": "WhatsApp allows a reply only within 24 hours of the customer's last message. Reply from the WhatsApp Business app on the phone, or wait for them to write."}, 400)
+                try:
+                    wabot.reply(crm.full_number(str(data.get("number") or "")), str(data.get("text") or ""), u.get("name") or "Owner")
+                except RuntimeError as e:
+                    return self.send_json({"error": str(e)}, 400)
+                return self.send_json(crm.chat(str(data.get("number") or ""), False))
+            if path == "/api/wa/media":
+                try:
+                    data, mime = wabot.media(q.get("id", ""))
+                except Exception as e:
+                    return self.send_json({"error": f"Couldn't get it from WhatsApp: {e}"}, 502)
+                self.send_response(200)
+                self.send_header("Content-Type", mime if re.match(r"^[\w.+-]+/[\w.+-]+$", mime or "") else "application/octet-stream")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "private, max-age=3600")
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            return self.send_json({"error": "not found"}, 404)
         if path == "/api/interest":
             if method == "POST":
                 if not u["owner"]:
@@ -1652,6 +1709,25 @@ document.getElementById("a").addEventListener("change", function () {{
             out = interest.calculate(cid, name, f, t)
             if out is None:
                 return self.send_json({"error": "not found"}, 404)
+        elif what == "crm_timeline":
+            out = crm.timeline(cid, name, int(q.get("days") or 120))
+            if not users.can(u, "wa_inbox"):
+                out["items"] = [i for i in out["items"] if i["type"] != "wa"]
+            out["wa"] = users.can(u, "wa_inbox")
+            out["staff"] = [x["name"] for x in users.listing()]
+        elif what == "crm_tasks":
+            out = {"tasks": crm.tasks(cid, q.get("view", "open"), unquote(q.get("mine", "")) or None),
+                   "staff": [x["name"] for x in users.listing()], "parties": sorted(store.party_names(cid))}
+        elif what == "crm_leads":
+            out = crm.leads(cid, q.get("stage", ""), unquote(q.get("q", "")))
+            out["staff"] = [x["name"] for x in users.listing()]
+        elif what == "crm_lead":
+            out = crm.lead(cid, int(q.get("id") or 0))
+            if out is None:
+                return self.send_json({"error": "not found"}, 404)
+            out["staff"] = [x["name"] for x in users.listing()]
+        elif what == "crm_counts":
+            out = {**crm.task_counts(cid, u), "unread": crm.unread() if users.can(u, "wa_inbox") else 0}
         elif what == "tchanges":
             out = store.tally_changes(cid, q.get("kind", ""))
         elif what == "tb":

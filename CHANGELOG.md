@@ -2,6 +2,15 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.48.0 (30 November 2026)
+
+- **CRM** (Reports → CRM; side menu on a computer). Kept in Bahi only, nothing goes to Tally:
+  - **Follow-ups:** things to do for a customer or an enquiry, with a date and who it's for (you or staff). Overdue, today and coming up; tick when done, or move to tomorrow or next week. Home shows what's overdue or due today.
+  - **Enquiries:** leads not yet in Tally, with stages (new, contacted, quoted, won, lost), likely value, source, notes and follow-ups. A won enquiry becomes a party through the new party form, filled in for you.
+  - **Timeline** tab on every party's ledger: bills and payments from Tally, notes on calls and visits, follow-ups, WhatsApp messages and reminders sent.
+  - **WhatsApp inbox:** every message to the linked business number, with the party's name from Tally, photos, files and voice notes, and messages sent from the phone. Reply from Bahi within WhatsApp's 24-hour window.
+- **Staff permissions:** new **CRM** and **WhatsApp inbox** permissions.
+
 ## 3.47.0 (30 November 2026)
 
 - **WhatsApp bot on your WhatsApp Business app's own number:**
