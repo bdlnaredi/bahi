@@ -3157,6 +3157,18 @@ async function cloudSection() {
   });
 }
 
+function loadFbSdk(appId, version) {
+  return new Promise((ok, bad) => {
+    const init = () => { FB.init({ appId, autoLogAppEvents: false, xfbml: false, version }); ok(); };
+    if (window.FB) return init();
+    window.fbAsyncInit = init;
+    const sc = document.createElement("script");
+    sc.src = "https://connect.facebook.net/en_US/sdk.js"; sc.async = true; sc.crossOrigin = "anonymous";
+    sc.onerror = () => bad(new Error("Couldn't load Facebook's sign-in. Check the internet connection, or turn off an ad blocker for this page."));
+    document.head.appendChild(sc);
+  });
+}
+
 /* WhatsApp bot: the customer sends "statement", Bahi answers with their ledger PDF (Meta's Cloud API, no provider) */
 async function wabotSection() {
   const el = $("#wbsec"); if (!el) return;
@@ -3168,25 +3180,33 @@ async function wabotSection() {
       <label class="switch"><input type="checkbox" id="wbon" ${w.on ? "checked" : ""} aria-label="Bot on"><span></span></label></div>` : ""}
     <div class="info"><div>A customer or supplier sends <b>${h(w.words[0] || "statement")}</b> to your business WhatsApp number, and Bahi replies on its own with their statement PDF for this year, their balance and pending bills. They're found by the mobile number on their ledger in Tally.</div>
       <div style="margin-top:6px">Bahi only replies to messages they send first, which Meta doesn't charge for; it never starts a chat. ${w.number ? `<br><b>Connected:</b> ${h(w.number)}${w.name ? ` (${h(w.name)})` : ""}` : ""}</div></div>
+    <div class="info"><b>Link your WhatsApp Business app (same number)</b>
+      <div>${w.linked === "app" ? `Linked ${w.connected_at ? asOf(w.connected_at) : ""}. Keep using the WhatsApp Business app on your phone as before; Bahi answers statement requests on the same number. Open the app at least once every two weeks, or Meta unlinks it.` : "Your customers keep messaging the number they know. You keep using the WhatsApp Business app; Bahi answers statement requests on the same number, and stays quiet in a chat for 30 minutes after you've written in it yourself."}</div>
+      ${w.app_id && w.config_id && w.has_secret ? `<div class="actions" style="padding:10px 0 0"><button class="btn primary" type="button" id="wbconnect">${w.linked === "app" ? "Link again" : "Connect WhatsApp Business app"}</button></div>
+        <p class="hint" style="margin:4px 0 0">Do this on a computer browser (the sign-in opens in a pop-up). Have your phone with the WhatsApp Business app at hand.</p>` : ""}</div>
     <details class="iset" ${w.configured ? "" : "open"} style="padding:0 14px"><summary>How to set it up (once, about 30 minutes)</summary>
       <ol class="steps">
-        <li>Get a number that is <b>not</b> on WhatsApp now (a new SIM is easiest). It only has to receive one code.</li>
-        <li>On a computer, open <b>developers.facebook.com</b>, log in with Facebook, <b>My Apps → Create app</b>, pick <b>Business</b> (or "Connect with customers through WhatsApp"), and add <b>WhatsApp</b> to it.</li>
-        <li>In <b>WhatsApp → API Setup</b>, add your phone number and verify it with the code. Copy its <b>Phone number ID</b> into the box below.</li>
-        <li>Make a token that doesn't expire: <b>business.facebook.com → Settings → System users</b>, add one (Admin), <b>Assign assets</b> → your app (full control) and your WhatsApp account, then <b>Generate token</b> with <i>whatsapp_business_messaging</i> and <i>whatsapp_business_management</i>. Paste it below.</li>
-        <li>In the app's <b>Settings → Basic</b>, show the <b>App secret</b> and paste it below. Save.</li>
-        <li>In <b>WhatsApp → Configuration → Webhook</b>, enter the address and verify token below, tap <b>Verify and save</b>, then <b>Manage</b> and subscribe to <b>messages</b>.</li>
-        <li>In <b>WhatsApp → API Setup</b> add a payment method (Meta asks for one; replies to customers' messages aren't charged), then <b>publish</b> the app (App mode: Live).</li>
-        <li>Tap <b>Check connection</b> here, switch the bot on, and send "statement" from a customer's number to test.</li>
+        <li>Update the <b>WhatsApp Business</b> app on your phone. On a computer, open <b>developers.facebook.com</b>, log in with Facebook, <b>My Apps → Create app</b>, type <b>Business</b>, and add the products <b>WhatsApp</b> and <b>Facebook Login for Business</b>.</li>
+        <li><b>Facebook Login for Business → Configurations → Create</b>: pick the <b>WhatsApp Embedded Signup</b> template, give WhatsApp permissions, and copy the <b>Configuration ID</b>.</li>
+        <li><b>App settings → Basic</b>: copy the <b>App ID</b> and the <b>App secret</b>; add your Bahi address (${h(location.hostname)}) under <b>App domains</b>. In <b>Facebook Login for Business → Settings</b>, turn on <b>Login with the JavaScript SDK</b> and add <code>${h(location.origin)}</code> to <b>Allowed domains for the JavaScript SDK</b>.</li>
+        <li><b>WhatsApp → Configuration → Webhook</b>: enter the address and verify token below, <b>Verify and save</b>, then subscribe to <b>messages</b> and <b>smb_message_echoes</b>.</li>
+        <li>Paste the App ID, Configuration ID and App secret below and tap <b>Save</b>.</li>
+        <li>Tap <b>Connect WhatsApp Business app</b>, log in, choose <b>connect your existing WhatsApp Business app</b>, enter its number and confirm on the phone when the app asks. Bahi does the rest.</li>
+        <li>Switch the bot on and send "statement" from a customer's phone to test.</li>
       </ol>
-      <p class="hint">The webhook address must open from the internet over https. If Bahi is behind Cloudflare Access, add a <b>Bypass</b> rule for the path <code>/api/wa/webhook</code> (only Meta's signed messages are accepted there).</p>
+      <p class="hint">The webhook address must open from the internet over https. If Bahi is behind Cloudflare Access, add a <b>Bypass</b> rule for <code>/api/wa/webhook</code> (only Meta's signed messages are accepted there). If Meta says this sign-up is only for Tech Providers, enrol your business as a Tech Provider in the app's dashboard (free; it needs business verification with your GST or Udyam certificate).</p>
     </details>
     <form class="form" id="wbf">
       <label>Webhook address<span style="display:flex;gap:6px"><input readonly value="${h(hook)}">${copy(hook)}</span></label>
       <label>Verify token<span style="display:flex;gap:6px"><input readonly value="${h(w.verify_token)}">${copy(w.verify_token)}</span></label>
-      <label>Phone number ID<input name="phone_id" inputmode="numeric" value="${h(w.phone_id)}" placeholder="e.g. 123456789012345"></label>
-      <label>Access token<input name="token" type="password" autocomplete="off" placeholder="${w.has_token ? "Saved. Paste a new one to replace it" : "Paste the system user's token"}"></label>
-      <label>App secret<input name="app_secret" type="password" autocomplete="off" placeholder="${w.has_secret ? "Saved. Paste a new one to replace it" : "From the app's Settings → Basic"}"></label>
+      <label>App ID<input name="app_id" inputmode="numeric" value="${h(w.app_id)}" placeholder="From App settings → Basic"></label>
+      <label>Configuration ID<input name="config_id" inputmode="numeric" value="${h(w.config_id)}" placeholder="From Facebook Login for Business → Configurations"></label>
+      <label>App secret<input name="app_secret" type="password" autocomplete="off" placeholder="${w.has_secret ? "Saved. Paste a new one to replace it" : "From App settings → Basic"}"></label>
+      <details class="iset"><summary>Or use a separate number instead</summary>
+        <p class="hint">For a number that isn't on any WhatsApp app: add it in <b>WhatsApp → API Setup</b>, make a permanent token for a <b>system user</b> (Business settings → System users, with whatsapp_business_messaging and whatsapp_business_management), and paste both here.</p>
+        <label>Phone number ID<input name="phone_id" inputmode="numeric" value="${h(w.phone_id)}" placeholder="e.g. 123456789012345"></label>
+        <label>Access token<input name="token" type="password" autocomplete="off" placeholder="${w.has_token ? "Saved. Paste a new one to replace it" : "Paste the system user's token"}"></label>
+      </details>
       <label>Words that ask for a statement<input name="words" value="${h(w.words.join(", "))}"><span class="hint">Any of these in the message (English or Hindi). Other messages are left for you to answer.</span></label>
       <label><span><input type="checkbox" name="help_reply" ${w.help_reply ? "checked" : ""}> Reply to other messages with “Send ${h(w.words[0] || "statement")} to get your statement”</span></label>
       <label>Statements per number per hour<input name="per_hour" type="number" min="1" max="20" value="${w.per_hour}"></label>
@@ -3204,7 +3224,7 @@ async function wabotSection() {
     e.preventDefault();
     const f = e.target, cos = [...f.querySelectorAll("[name=co]")];
     try {
-      await post("/api/wabot", { phone_id: f.phone_id.value, token: f.token.value, app_secret: f.app_secret.value, words: f.words.value,
+      await post("/api/wabot", { phone_id: f.phone_id.value, token: f.token.value, app_secret: f.app_secret.value, app_id: f.app_id.value, config_id: f.config_id.value, words: f.words.value,
         help_reply: f.help_reply.checked, per_hour: f.per_hour.value, companies: cos.length && cos.some((c) => !c.checked) ? cos.filter((c) => c.checked).map((c) => c.value) : [] });
       toast("Saved."); wabotSection().catch(fail);
     } catch (err) { $("#wbmsg").textContent = err.message; }
@@ -3214,6 +3234,42 @@ async function wabotSection() {
     try { const r = await post("/api/wabot/check"); $("#wbmsg").textContent = `Connected: ${r.number}${r.name ? ` (${r.name})` : ""}.`; setTimeout(() => wabotSection().catch(fail), 1500); }
     catch (err) { $("#wbmsg").textContent = "Not connected: " + err.message; }
   };
+  // linking the WhatsApp Business app: Meta's Embedded Signup in a pop-up, with Facebook's own sign-in script
+  const cbtn = $("#wbconnect");
+  if (cbtn) {
+    let ids = {};
+    const onMsg = (ev) => {
+      if (!/^https:\/\/(www|web)\.facebook\.com$/.test(ev.origin)) return;
+      let d = ev.data;
+      try { if (typeof d === "string") d = JSON.parse(d); } catch (e) { return; }
+      if (!d || d.type !== "WA_EMBEDDED_SIGNUP") return;
+      const ev2 = String(d.event || "").toUpperCase();
+      if (ev2.startsWith("FINISH")) ids = { waba_id: (d.data || {}).waba_id, phone_id: (d.data || {}).phone_number_id };
+      else if (ev2 === "CANCEL") $("#wbmsg").textContent = "Linking was stopped before the end" + ((d.data || {}).current_step ? ` (at ${d.data.current_step})` : "") + ".";
+      else if (ev2 === "ERROR") $("#wbmsg").textContent = "Meta: " + (((d.data || {}).error_message) || "something went wrong");
+    };
+    window.addEventListener("message", onMsg);
+    loadFbSdk(w.app_id, w.version).catch((e) => { $("#wbmsg").textContent = e.message; });
+    cbtn.onclick = () => {
+      if (!window.FB) { $("#wbmsg").textContent = "Facebook's sign-in hasn't loaded yet. Wait a moment and tap again."; return; }
+      $("#wbmsg").textContent = "Finish the steps in the pop-up";
+      FB.login((resp) => {
+        const code = resp && resp.authResponse && resp.authResponse.code;
+        if (!code) { if (!/stopped|Meta/.test($("#wbmsg").textContent)) $("#wbmsg").textContent = "Not linked: the pop-up was closed before the end."; return; }
+        $("#wbmsg").textContent = "Linking";
+        setTimeout(async () => {           // Meta's message with the account's ids comes just before or after
+          try {
+            const r = await post("/api/wabot/connect", { code, ...ids });
+            toast(`Linked${r.number ? ": " + r.number : ""}.`);
+            if (r.notes && r.notes.length) $("#wbmsg").textContent = "Linked. Note: " + r.notes.join("; ");
+            await post("/api/wabot", { on: true });
+            wabotSection().catch(fail);
+          } catch (err) { $("#wbmsg").textContent = "Not linked: " + err.message; }
+        }, 1500);
+      }, { config_id: w.config_id, response_type: "code", override_default_response_type: true,
+        extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" } });
+    };
+  }
   const on = $("#wbon");
   if (on) on.onchange = async () => { try { await post("/api/wabot", { on: on.checked }); toast(on.checked ? "The bot answers now." : "The bot is off."); wabotSection().catch(fail); } catch (err) { on.checked = !on.checked; toast(err.message); } };
 }

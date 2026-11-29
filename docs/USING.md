@@ -264,14 +264,18 @@ A customer or supplier sends **statement** (or hisab, khata, ledger, balance, �
 
 It uses Meta's WhatsApp Cloud API directly, with your own Meta app: no provider and no monthly fee. Bahi only replies to messages the customer sends first, which Meta doesn't charge for (Meta's pricing can change; see its pricing page). It never starts a chat. Each number gets at most 3 statements an hour (you can change it).
 
-Setup (once, Settings → WhatsApp statement bot, step by step on that screen):
-1. A number that isn't on WhatsApp now (a new SIM is easiest).
-2. A Meta app with WhatsApp (developers.facebook.com), the number added and verified: copy its **Phone number ID**.
-3. A permanent token from a **system user** in Meta Business settings, and the app's **App secret**.
-4. In the app's WhatsApp webhook settings: Bahi's **webhook address** and **verify token** (both shown, with Copy buttons); subscribe to **messages**.
-5. A payment method in Meta, the app switched to Live, then **Check connection** and switch the bot on.
+**Same number as your WhatsApp Business app (recommended).** Bahi can link the number already on your WhatsApp Business app, so customers keep messaging the number they know and you keep using the app on your phone. Messages you send from the phone reach Bahi too, and it stays quiet in a chat for 30 minutes after you've written there. Open the app at least once every two weeks, or Meta unlinks it.
 
-The webhook address has to open from the internet over https. If Bahi is behind Cloudflare Access, add a Bypass rule for `/api/wa/webhook`; only messages signed with your app secret are accepted there. Using the same number as your WhatsApp Business app ("coexistence") is possible only through a Meta provider's sign-up, so this setup uses its own number.
+Setup (once, Settings → WhatsApp statement bot, step by step on that screen):
+1. A Meta app (developers.facebook.com, type Business) with **WhatsApp** and **Facebook Login for Business**.
+2. A Facebook Login for Business **configuration** from the **WhatsApp Embedded Signup** template: copy its Configuration ID.
+3. The app's **App ID** and **App secret**; your Bahi address under App domains and in "Allowed domains for the JavaScript SDK".
+4. The app's WhatsApp webhook: Bahi's address and verify token (shown with Copy buttons), subscribed to **messages** and **smb_message_echoes**.
+5. Paste App ID, Configuration ID and App secret into Bahi, then on a computer tap **Connect WhatsApp Business app**, choose to connect your existing app, and confirm on the phone.
+
+If Meta says the sign-up is only for Tech Providers, enrol your business as one in the app's dashboard (free, with business verification). **Or use a separate number:** a number not on any WhatsApp app, added in the app's WhatsApp API Setup, with a permanent system-user token; paste its Phone number ID and token instead.
+
+The webhook address has to open from the internet over https. If Bahi is behind Cloudflare Access, add a Bypass rule for `/api/wa/webhook`; only messages signed with your app secret are accepted there.
 
 ## Logo and signature on PDFs
 

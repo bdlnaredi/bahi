@@ -60,7 +60,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.46.0"
+APP_VERSION = "3.47.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -1013,6 +1013,12 @@ document.getElementById("a").addEventListener("change", function () {{
         # everything below the staff list is for the owner only, except the company screens
         if not u["owner"] and not path.startswith("/api/c/"):
             return self.send_json({"error": "Only the owner can do that."}, 403)
+        if path == "/api/wabot/connect" and method == "POST":
+            data = json.loads(self.body(8192) or b"{}")
+            try:
+                return self.send_json(wabot.connect(str(data.get("code") or ""), data.get("waba_id"), data.get("phone_id")))
+            except RuntimeError as e:
+                return self.send_json({"error": str(e)}, 400)
         if path in ("/api/wabot", "/api/wabot/check"):
             if method == "POST" and path == "/api/wabot/check":
                 self.body(1024)

@@ -17,6 +17,7 @@ import secrets
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import date
@@ -30,6 +31,8 @@ _lock = threading.Lock()
 _recent = {}            # number -> [times statements were sent], for the hourly limit
 _seen = {}              # message id -> time, so a message Meta delivers twice is answered once
 _unknown = {}           # number -> time we last said "not registered"
+_human = {}             # number -> when you last wrote to them yourself from the WhatsApp Business app
+HUMAN_QUIET = 30 * 60   # after that, Bahi doesn't send its "how to ask" reply in that chat for 30 minutes
 
 
 def load():
@@ -65,13 +68,15 @@ def public(s=None):
             "phone_id": s.get("phone_id", ""), "verify_token": s["verify_token"], "version": s["version"],
             "words": s["words"], "help_reply": s["help_reply"], "per_hour": s["per_hour"], "companies": s["companies"],
             "number": s.get("number", ""), "name": s.get("name", ""), "log": s["log"][-60:][::-1],
-            "has_token": bool(s.get("token")), "has_secret": bool(s.get("app_secret"))}
+            "has_token": bool(s.get("token")), "has_secret": bool(s.get("app_secret")),
+            "app_id": s.get("app_id", ""), "config_id": s.get("config_id", ""), "waba_id": s.get("waba_id", ""),
+            "linked": s.get("linked", ""), "connected_at": s.get("connected_at", 0)}
 
 
 def save(data):
     with _lock:
         s = load()
-        for k in ("phone_id", "version"):
+        for k in ("phone_id", "version", "app_id", "config_id"):
             if k in data:
                 s[k] = re.sub(r"[^0-9A-Za-z.]", "", str(data[k] or ""))[:40]
         for k in ("token", "app_secret"):
@@ -153,6 +158,60 @@ def send_pdf(s, to, data, filename, caption):
                                                                                     "caption": caption[:1000]}})
 
 
+# ---------------------------------------------------------------- linking the WhatsApp Business app (coexistence)
+# Meta's Embedded Signup (opened from Bahi with the Facebook JS SDK) lets the owner connect the number already on
+# their WhatsApp Business app: they keep using the app, and the API (Bahi) works on the same number. The signup
+# gives a one-time code, exchanged here (with the app secret) for a token for that WhatsApp account.
+def connect(code, waba_id="", phone_id=""):
+    s = load()
+    if not (s.get("app_id") and s.get("app_secret")):
+        raise RuntimeError("Save the App ID and App secret first.")
+    q = urllib.parse.urlencode({"client_id": s["app_id"], "client_secret": s["app_secret"], "code": code})
+    try:
+        with urllib.request.urlopen(f"{GRAPH}/{s['version']}/oauth/access_token?{q}", timeout=40) as r:
+            tok = json.loads(r.read() or b"{}").get("access_token")
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read() or b"{}").get("error", {}).get("message", "")
+        except ValueError:
+            msg = ""
+        raise RuntimeError(msg or f"Meta refused the code (HTTP {e.code}). Try connecting again.")
+    except (urllib.error.URLError, OSError) as e:
+        raise RuntimeError(f"Can't reach Meta: {e}")
+    if not tok:
+        raise RuntimeError("Meta sent no token. Try connecting again.")
+    s2 = {**s, "token": tok}
+    waba_id = re.sub(r"\D", "", str(waba_id or ""))
+    phone_id = re.sub(r"\D", "", str(phone_id or ""))
+    if not waba_id:
+        raise RuntimeError("Meta didn't say which WhatsApp account was connected. Try again and finish all the steps.")
+    if not phone_id:                       # find the number on the account
+        nums = _api(s2, f"{waba_id}/phone_numbers").get("data", [])
+        if not nums:
+            raise RuntimeError("No phone number on the connected WhatsApp account.")
+        phone_id = nums[0]["id"]
+    s2["phone_id"] = phone_id
+    _api(s2, f"{waba_id}/subscribed_apps", {})              # send this account's messages to the webhook
+    notes = []
+    for kind in ("smb_app_state_sync", "history"):          # Meta asks for these soon after linking
+        try:
+            _api(s2, f"{phone_id}/smb_app_data", {"messaging_product": "whatsapp", "sync_type": kind})
+        except RuntimeError as e:
+            if "135000" not in str(e) and "already" not in str(e).lower():
+                notes.append(f"{kind}: {e}")
+    with _lock:
+        cur = load()
+        cur.update(token=tok, phone_id=phone_id, waba_id=waba_id, linked="app", connected_at=round(time.time()))
+        _write(cur)
+    out = {"phone_id": phone_id, "waba_id": waba_id, "notes": notes}
+    try:
+        out.update(check())
+    except RuntimeError as e:
+        out["notes"].append(str(e))
+    _log("Connected the WhatsApp Business app" + (f" ({out.get('number')})" if out.get("number") else ""))
+    return out
+
+
 # ---------------------------------------------------------------- webhook
 def verify_get(q):
     """Meta checks the webhook address once: echo its challenge if the verify token matches."""
@@ -181,6 +240,14 @@ def receive(raw, signature):
             v = ch.get("value", {})
             if str(v.get("metadata", {}).get("phone_number_id", "")) != str(s.get("phone_id", "")):
                 continue
+            if ch.get("field") in ("smb_message_echoes",):
+                # with the WhatsApp Business app linked: what you send from the phone comes back as an "echo"
+                for m in v.get("message_echoes", []) + v.get("messages", []):
+                    if m.get("to"):
+                        _human[m["to"]] = time.time()
+                continue
+            if ch.get("field") not in (None, "messages"):
+                continue                       # contacts and chat history synced from the phone: not for Bahi
             for m in v.get("messages", []):
                 threading.Thread(target=_handle_safe, args=(m,), daemon=True).start()
     return True
@@ -243,7 +310,7 @@ def handle(m):
     words = s["words"]
     asked = any(re.search(r"(^|\W)" + re.escape(w) + r"($|\W)", text) for w in words) if text else False
     if not asked:
-        if s["help_reply"] and text:
+        if s["help_reply"] and text and now - _human.get(frm, 0) > HUMAN_QUIET:
             send_text(s, frm, "Send *" + words[0] + "* to get your account statement and pending bills.", mid)
         return
     try:                                          # show the customer it was read
