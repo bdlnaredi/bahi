@@ -79,6 +79,7 @@ const HI = {
   "Waiting on this phone": "इस फ़ोन पर रुकी हुई", "Send now": "अभी भेजें", "Delete": "हटाएँ",
   "Interest": "ब्याज", "Calculate interest": "ब्याज की गणना करें", "Interest parameters": "ब्याज की शर्तें", "Save for this ledger": "इस लेजर के लिए सेव करें",
   "Logo and signature": "लोगो और हस्ताक्षर", "Logo": "लोगो", "Signature": "हस्ताक्षर", "Remove": "हटाएँ",
+  "WhatsApp statement bot": "व्हाट्सऐप स्टेटमेंट बॉट", "Check connection": "कनेक्शन जाँचें", "Recent requests": "हाल के अनुरोध",
 };
 const HI_ATTR = { "Search items": "आइटम खोजें", "Find an item": "आइटम खोजें", "Search": "खोजें", "Search ledgers": "लेजर खोजें", "Search vouchers": "वाउचर खोजें" };
 

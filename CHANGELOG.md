@@ -2,6 +2,14 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.46.0 (30 November 2026)
+
+- **WhatsApp statement bot:** a customer or supplier sends "statement" (or hisab, khata, balance… in English or Hindi; your choice of words) to your business WhatsApp number, and Bahi replies by itself with their statement PDF for the year, balance, pending and overdue bills and their customer link. They're found by the mobile number on their ledger in Tally.
+  - It works through Meta's WhatsApp Cloud API with your own Meta app: no provider, no monthly fee.
+  - It only replies to messages the customer sends first, which Meta doesn't charge for, and never starts a chat.
+  - Settings → WhatsApp statement bot walks through the one-time setup and shows recent requests.
+  - Safety: only messages signed by Meta are accepted, a repeated message is answered once, and there's an hourly limit per number.
+
 ## 3.45.0 (29 November 2026)
 
 - **Logo and signature:** Settings → Logo and signature (owner only, per company). The logo prints at the top left of invoices, quotations, vouchers, ledger statements and price lists; the signature above "Authorised Signatory" on invoices, quotations and vouchers. A photo of a signature on white paper prints as ink only (the paper becomes see-through), and empty edges are trimmed.

@@ -41,6 +41,7 @@ import cheques
 import stockcount
 import lkreports
 import brand
+import wabot
 import interest
 import gstr1
 import gstr3b
@@ -59,7 +60,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.45.0"
+APP_VERSION = "3.46.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -832,6 +833,23 @@ document.getElementById("a").addEventListener("change", function () {{
             return self.send_json({"error": "Wrong name or password" if name else "Wrong password"}, 401)
         if path == "/api/logout":
             return self.send_json({"ok": True}, headers={"Set-Cookie": "tm_session=; Path=/; Max-Age=0"})
+        if path == "/api/wa/webhook":
+            # Meta's WhatsApp webhook: no login; checked with the verify token (GET) and the app secret's signature (POST)
+            if method == "GET":
+                ch = wabot.verify_get(q)
+                if ch is None:
+                    return self.send_json({"error": "not allowed"}, 403)
+                body = str(ch).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            raw = self.body(2 * 1024 * 1024)
+            if not wabot.receive(raw, self.headers.get("X-Hub-Signature-256", "")):
+                return self.send_json({"error": "bad signature"}, 403)
+            return self.send_json({"ok": True})
         if not self.authed():
             return self.send_json({"error": "login required"}, 401)
 
@@ -995,6 +1013,19 @@ document.getElementById("a").addEventListener("change", function () {{
         # everything below the staff list is for the owner only, except the company screens
         if not u["owner"] and not path.startswith("/api/c/"):
             return self.send_json({"error": "Only the owner can do that."}, 403)
+        if path in ("/api/wabot", "/api/wabot/check"):
+            if method == "POST" and path == "/api/wabot/check":
+                self.body(1024)
+                try:
+                    return self.send_json(wabot.check())
+                except RuntimeError as e:
+                    return self.send_json({"error": str(e)}, 400)
+            if method == "POST":
+                try:
+                    return self.send_json(wabot.save(json.loads(self.body(16384) or b"{}")))
+                except (TypeError, ValueError):
+                    return self.send_json({"error": "Check the numbers you entered."}, 400)
+            return self.send_json(wabot.public())
         if not u["owner"] and re.match(r"^/api/c/\d+/(purge|delete)$", path):
             return self.send_json({"error": "Only the owner can do that."}, 403)
 

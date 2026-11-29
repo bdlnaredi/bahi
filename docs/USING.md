@@ -258,6 +258,21 @@ Last-year comparisons need last year's vouchers on the server. If they show *not
 
 Ledger, Vouchers, Dues, Sales by day and every Sales analysis tab have an **Excel** button. It downloads a `.csv` file of what's on screen, which opens in Excel, Google Sheets or WPS on the phone.
 
+## WhatsApp statement bot
+
+A customer or supplier sends **statement** (or hisab, khata, ledger, balance, बैलेंस, हिसाब... you choose the words) to your business WhatsApp number, and Bahi answers on its own within seconds: their statement PDF for this financial year, their balance, pending and overdue bills, interest if it's on, and their customer link. They're recognised by the mobile number on their ledger in Tally (the last 10 digits); a number that isn't on any ledger gets a polite "please call us". Other messages are left for you to answer, unless you turn on the help reply.
+
+It uses Meta's WhatsApp Cloud API directly, with your own Meta app: no provider and no monthly fee. Bahi only replies to messages the customer sends first, which Meta doesn't charge for (Meta's pricing can change; see its pricing page). It never starts a chat. Each number gets at most 3 statements an hour (you can change it).
+
+Setup (once, Settings → WhatsApp statement bot, step by step on that screen):
+1. A number that isn't on WhatsApp now (a new SIM is easiest).
+2. A Meta app with WhatsApp (developers.facebook.com), the number added and verified: copy its **Phone number ID**.
+3. A permanent token from a **system user** in Meta Business settings, and the app's **App secret**.
+4. In the app's WhatsApp webhook settings: Bahi's **webhook address** and **verify token** (both shown, with Copy buttons); subscribe to **messages**.
+5. A payment method in Meta, the app switched to Live, then **Check connection** and switch the bot on.
+
+The webhook address has to open from the internet over https. If Bahi is behind Cloudflare Access, add a Bypass rule for `/api/wa/webhook`; only messages signed with your app secret are accepted there. Using the same number as your WhatsApp Business app ("coexistence") is possible only through a Meta provider's sign-up, so this setup uses its own number.
+
 ## Logo and signature on PDFs
 
 **Settings → Logo and signature** (owner only, for the company showing now): upload the company's logo and the authorised signatory's signature. The logo prints at the top left of invoices, quotations, vouchers, ledger statements and price lists; the signature prints above "Authorised Signatory" on invoices, quotations and vouchers. For the signature, sign on plain white paper and take a photo: the paper becomes see-through, so only the ink prints. Empty edges are trimmed from both. **Remove** takes either off again. Tally's own prints aren't changed.

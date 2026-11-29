@@ -61,6 +61,7 @@ To reach Bahi away from home, use Cloudflare Tunnel or Tailscale. The **[install
   - Receipt, Payment and Journal vouchers;
   - Ledger Account.
 - **Your logo and signature** on the PDFs (invoices, quotations, vouchers, statements, price lists); a photo of a signature on white paper prints as ink only.
+- **WhatsApp statement bot:** customers send "statement" to your WhatsApp number and get their ledger PDF and dues back automatically (Meta's Cloud API, replies only, no provider).
 - **Customer links:** each party gets a private page with their balance, pending bills, statement and invoices. The link is added whenever you share with them.
 - **UPI payment requests:** a link or QR code that opens the customer's UPI app with the amount filled in. Invoices print a pay QR code too. The money goes straight to your bank.
 - **WhatsApp payment reminders** that list the overdue bills.

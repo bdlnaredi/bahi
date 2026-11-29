@@ -3157,6 +3157,67 @@ async function cloudSection() {
   });
 }
 
+/* WhatsApp bot: the customer sends "statement", Bahi answers with their ledger PDF (Meta's Cloud API, no provider) */
+async function wabotSection() {
+  const el = $("#wbsec"); if (!el) return;
+  const w = await api("/api/wabot");
+  const hook = location.origin + "/api/wa/webhook";
+  const copy = (t) => `<button class="chip" type="button" data-copy="${h(t)}">Copy</button>`;
+  el.innerHTML = `<div class="block-title"><span>WhatsApp statement bot</span></div>
+    ${w.configured ? `<div class="intoggle" style="padding:12px 14px;border-bottom:1px solid var(--lk-line)"><div><b>Bot ${w.on ? "on" : "off"}</b><div class="meta">${w.on ? "Answering statement requests." : "Messages are left for you to answer."}</div></div>
+      <label class="switch"><input type="checkbox" id="wbon" ${w.on ? "checked" : ""} aria-label="Bot on"><span></span></label></div>` : ""}
+    <div class="info"><div>A customer or supplier sends <b>${h(w.words[0] || "statement")}</b> to your business WhatsApp number, and Bahi replies on its own with their statement PDF for this year, their balance and pending bills. They're found by the mobile number on their ledger in Tally.</div>
+      <div style="margin-top:6px">Bahi only replies to messages they send first, which Meta doesn't charge for; it never starts a chat. ${w.number ? `<br><b>Connected:</b> ${h(w.number)}${w.name ? ` (${h(w.name)})` : ""}` : ""}</div></div>
+    <details class="iset" ${w.configured ? "" : "open"} style="padding:0 14px"><summary>How to set it up (once, about 30 minutes)</summary>
+      <ol class="steps">
+        <li>Get a number that is <b>not</b> on WhatsApp now (a new SIM is easiest). It only has to receive one code.</li>
+        <li>On a computer, open <b>developers.facebook.com</b>, log in with Facebook, <b>My Apps → Create app</b>, pick <b>Business</b> (or "Connect with customers through WhatsApp"), and add <b>WhatsApp</b> to it.</li>
+        <li>In <b>WhatsApp → API Setup</b>, add your phone number and verify it with the code. Copy its <b>Phone number ID</b> into the box below.</li>
+        <li>Make a token that doesn't expire: <b>business.facebook.com → Settings → System users</b>, add one (Admin), <b>Assign assets</b> → your app (full control) and your WhatsApp account, then <b>Generate token</b> with <i>whatsapp_business_messaging</i> and <i>whatsapp_business_management</i>. Paste it below.</li>
+        <li>In the app's <b>Settings → Basic</b>, show the <b>App secret</b> and paste it below. Save.</li>
+        <li>In <b>WhatsApp → Configuration → Webhook</b>, enter the address and verify token below, tap <b>Verify and save</b>, then <b>Manage</b> and subscribe to <b>messages</b>.</li>
+        <li>In <b>WhatsApp → API Setup</b> add a payment method (Meta asks for one; replies to customers' messages aren't charged), then <b>publish</b> the app (App mode: Live).</li>
+        <li>Tap <b>Check connection</b> here, switch the bot on, and send "statement" from a customer's number to test.</li>
+      </ol>
+      <p class="hint">The webhook address must open from the internet over https. If Bahi is behind Cloudflare Access, add a <b>Bypass</b> rule for the path <code>/api/wa/webhook</code> (only Meta's signed messages are accepted there).</p>
+    </details>
+    <form class="form" id="wbf">
+      <label>Webhook address<span style="display:flex;gap:6px"><input readonly value="${h(hook)}">${copy(hook)}</span></label>
+      <label>Verify token<span style="display:flex;gap:6px"><input readonly value="${h(w.verify_token)}">${copy(w.verify_token)}</span></label>
+      <label>Phone number ID<input name="phone_id" inputmode="numeric" value="${h(w.phone_id)}" placeholder="e.g. 123456789012345"></label>
+      <label>Access token<input name="token" type="password" autocomplete="off" placeholder="${w.has_token ? "Saved. Paste a new one to replace it" : "Paste the system user's token"}"></label>
+      <label>App secret<input name="app_secret" type="password" autocomplete="off" placeholder="${w.has_secret ? "Saved. Paste a new one to replace it" : "From the app's Settings → Basic"}"></label>
+      <label>Words that ask for a statement<input name="words" value="${h(w.words.join(", "))}"><span class="hint">Any of these in the message (English or Hindi). Other messages are left for you to answer.</span></label>
+      <label><span><input type="checkbox" name="help_reply" ${w.help_reply ? "checked" : ""}> Reply to other messages with “Send ${h(w.words[0] || "statement")} to get your statement”</span></label>
+      <label>Statements per number per hour<input name="per_hour" type="number" min="1" max="20" value="${w.per_hour}"></label>
+      ${S.companies.length > 1 ? `<div class="block-title" style="padding:4px 0 0">Answer from these companies</div>${S.companies.map((c) => `<label><span><input type="checkbox" name="co" value="${h(c.name)}" ${!w.companies.length || w.companies.includes(c.name) ? "checked" : ""}> ${h(c.name)}</span></label>`).join("")}` : ""}
+      <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="wbcheck">Check connection</button></div>
+      <div class="msg" id="wbmsg" role="status"></div></form>
+    ${w.log.length ? `<div class="block-title" style="padding:6px 14px 0">Recent requests</div><div class="wblog">${w.log.slice(0, 30).map((x) => `<div><span>${asOf(x.t)}</span><span>${h(x.party || x.number)}</span><span>${h(x.text)}</span></div>`).join("")}</div>` : ""}`;
+  el.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy); toast("Copied."); });
+  const post = async (url, body) => {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? j : Promise.reject(new Error(j.error || "Couldn't save."));
+  };
+  $("#wbf").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target, cos = [...f.querySelectorAll("[name=co]")];
+    try {
+      await post("/api/wabot", { phone_id: f.phone_id.value, token: f.token.value, app_secret: f.app_secret.value, words: f.words.value,
+        help_reply: f.help_reply.checked, per_hour: f.per_hour.value, companies: cos.length && cos.some((c) => !c.checked) ? cos.filter((c) => c.checked).map((c) => c.value) : [] });
+      toast("Saved."); wabotSection().catch(fail);
+    } catch (err) { $("#wbmsg").textContent = err.message; }
+  };
+  $("#wbcheck").onclick = async () => {
+    $("#wbmsg").textContent = "Asking Meta";
+    try { const r = await post("/api/wabot/check"); $("#wbmsg").textContent = `Connected: ${r.number}${r.name ? ` (${r.name})` : ""}.`; setTimeout(() => wabotSection().catch(fail), 1500); }
+    catch (err) { $("#wbmsg").textContent = "Not connected: " + err.message; }
+  };
+  const on = $("#wbon");
+  if (on) on.onchange = async () => { try { await post("/api/wabot", { on: on.checked }); toast(on.checked ? "The bot answers now." : "The bot is off."); wabotSection().catch(fail); } catch (err) { on.checked = !on.checked; toast(err.message); } };
+}
+
 /* the company's logo and the signatory's signature, printed on Bahi's PDFs */
 async function brandSection() {
   const el = $("#brsec"); if (!el) return;
@@ -3252,6 +3313,7 @@ const SETTINGS = [
     ["links", "Customer links", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
     ["interest", "Interest on overdue bills", "M19 5L5 19 M7 7h.01 M17 17h.01"],
     ["credit", "Credit warning", "M12 3l9 16H3z M12 10v4 M12 17h.01"],
+    ["wabot", "WhatsApp statement bot", "M4 20l1.5-4.5A8 8 0 1 1 8.5 19z M9 10h6 M9 13h4"],
     ["telegram", "Telegram summary and alerts", "M21 4L3 11l6 2 2 6 3-4 5 4z M9 13l12-9"],
   ]],
   ["People and security", [
@@ -3267,7 +3329,7 @@ const settingsPart = () => (location.hash.split("/")[2] || "").split("?")[0] || 
 async function vSettingsMenu() {
   view.innerHTML = '<h1 class="title">Settings</h1><div class="empty">Loading ...</div>';
   const get = (u) => api(u).catch(() => null);
-  const [tg, it, upi, ln, us, bk, cl, cr, br] = await Promise.all([get("/api/telegram"), get("/api/interest"), get("/api/upi"), get("/api/links"), get("/api/users"), get("/api/backups"), get("/api/cloud"), get("/api/credit"), S.cid ? get(`/api/brand?cid=${S.cid}`) : null]);
+  const [tg, it, upi, ln, us, bk, cl, cr, br, wb] = await Promise.all([get("/api/telegram"), get("/api/interest"), get("/api/upi"), get("/api/links"), get("/api/users"), get("/api/backups"), get("/api/cloud"), get("/api/credit"), S.cid ? get(`/api/brand?cid=${S.cid}`) : null, get("/api/wabot")]);
   const off = typeof offlineInfo === "function" ? offlineInfo() : null;
   const upiOn = upi && upi.companies.some((c) => c.vpa);
   const st = {
@@ -3276,6 +3338,7 @@ async function vSettingsMenu() {
     language: hindiOn() ? "हिन्दी" : "English",
     android: window.BahiAndroid ? "Version " + h(BahiAndroid.version()) + (typeof BahiAndroid.lockOn === "function" && BahiAndroid.lockOn() ? " · locked" : "") : "",
     upi: upiOn ? "On" : '<span class="off">Off</span>',
+    wabot: wb ? (wb.on && wb.configured ? "On" : '<span class="off">Off</span>') : "",
     brand: br ? ([br.logo ? "Logo" : "", br.sign ? "Signature" : ""].filter(Boolean).join(" · ") || '<span class="off">Not added</span>') : "",
     links: ln ? `${ln.links.length} given out` : "",
     interest: it ? (it.on ? `${it.rate}% a year` : '<span class="off">Off</span>') : "",
@@ -3337,6 +3400,7 @@ async function vSettings(part) {
     <section class="page" id="crsec"></section>
     <section class="page" id="upisec"></section>
     <section class="page" id="brsec"></section>
+    <section class="page" id="wbsec"></section>
     <section class="page" id="lnsec"></section>
     <section class="page" id="stsec"></section>
     <section class="page" id="tbsec"></section>
@@ -3367,7 +3431,7 @@ async function vSettings(part) {
       ${c.paused && S.sync.mode !== "paused" ? '<p class="hint" style="padding:0 14px"><span class="od">Syncing is paused for this company.</span></p>' : ""}
       <p class="hint" style="padding:0 14px 14px">If the company is still open in Tally, the next sync copies it again from scratch.</p>
     </section>`).join("")}`;
-  const PART = { sync: "#syncsec", offline: "#offsec", android: "[data-sec=android]", language: "[data-sec=language]", telegram: "#tgsec", interest: "#intsec", credit: "#crsec", upi: "#upisec", brand: "#brsec",
+  const PART = { sync: "#syncsec", offline: "#offsec", android: "[data-sec=android]", language: "[data-sec=language]", telegram: "#tgsec", interest: "#intsec", credit: "#crsec", upi: "#upisec", brand: "#brsec", wabot: "#wbsec",
     links: "#lnsec", staff: "#stsec", password: "[data-sec=password]", backups: "#tbsec, #bksec, #cbsec", companies: "[data-cid]" };
   const keep = PART[part] || "#syncsec";
   view.querySelectorAll(":scope > section.page").forEach((sec) => { sec.hidden = !sec.matches(keep); });
@@ -3435,6 +3499,7 @@ async function vSettings(part) {
   linksSection().catch(() => {});
   upiSection().catch(() => {});
   brandSection().catch(() => {});
+  wabotSection().catch(() => {});
   (async () => {
     const cr = await api("/api/credit").catch(() => null);
     if (!cr || !$("#crsec")) return;
