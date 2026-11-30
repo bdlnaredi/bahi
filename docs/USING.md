@@ -290,6 +290,16 @@ The webhook address has to open from the internet over https. If Bahi is behind 
 
 Staff need **CRM** (follow-ups, enquiries, notes, timeline) and/or **WhatsApp inbox** in their permissions. Staff can delete only the notes and follow-ups they wrote.
 
+## Business web page, privacy policy and data deletion
+
+**Settings → Business web page.** Three public pages anyone can open without logging in:
+
+- **`/about`:** a home page for your business, with your logo, name, a line about you, what you deal in, address with a map link, phone, WhatsApp, email, opening hours, GSTIN and the year you started. Use it as your website for Meta, Google or visiting cards.
+- **`/privacy`:** a privacy policy that says what Bahi keeps (account records, WhatsApp messages, staff notes), how it's used, that it isn't sold or shared (except with Meta, which carries WhatsApp messages, and when the law requires), where it's kept and for how long.
+- **`/data-deletion`:** how a customer gets their data deleted. They send **DELETE MY DATA** (or **मेरा डेटा हटाओ**) to your WhatsApp number, and Bahi deletes their WhatsApp messages, request history and enquiries straight away, then confirms on WhatsApp. Bills and payments stay in Tally, as tax law requires. This works even with the statement bot switched off.
+
+Meta asks for all three before it approves the WhatsApp app. Paste them in your Meta app under **App settings → Basic** (privacy policy URL, user data deletion URL, and the home page as the website). Nothing from your Tally books is shown on these pages. If Bahi is behind Cloudflare Access, add a Bypass rule for `/about`, `/privacy` and `/data-deletion`.
+
 ## Logo and signature on PDFs
 
 **Settings → Logo and signature** (owner only, for the company showing now): upload the company's logo and the authorised signatory's signature. The logo prints at the top left of invoices, quotations, vouchers, ledger statements and price lists; the signature prints above "Authorised Signatory" on invoices, quotations and vouchers. For the signature, sign on plain white paper and take a photo: the paper becomes see-through, so only the ink prints. Empty edges are trimmed from both. **Remove** takes either off again. Tally's own prints aren't changed.

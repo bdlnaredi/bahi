@@ -362,3 +362,18 @@ def timeline(cid, party, days=120):
     items.sort(key=lambda x: x["at"], reverse=True)
     open_tasks = [t for t in tasks(cid, "open", party=party)]
     return {"party": party, "since": since, "items": items, "numbers": nums, "open_tasks": open_tasks}
+
+
+def wa_forget(number):
+    """What's kept of a WhatsApp number, deleted on the customer's request: its messages, and enquiries from it that
+    never became a party (with their notes and follow-ups)."""
+    number = re.sub(r"\D", "", number or "")
+    with conn() as c:
+        n = c.execute("DELETE FROM wamsg WHERE number=? OR number=?", (number, number[-10:])).rowcount
+        ids = [r[0] for r in c.execute("SELECT id FROM lead WHERE (party IS NULL OR party='') AND mobile<>'' AND "
+                                       "substr(replace(replace(mobile,' ',''),'-',''), -10)=?", (number[-10:],))]
+        for i in ids:
+            c.execute("DELETE FROM note WHERE lead=?", (i,))
+            c.execute("DELETE FROM task WHERE lead=?", (i,))
+            c.execute("DELETE FROM lead WHERE id=?", (i,))
+    return n + len(ids)

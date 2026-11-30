@@ -1203,3 +1203,5 @@ a.lrow, a.lrow * { text-decoration: none; color: inherit; }
 .grow.off span { color: var(--ink-3); text-decoration: line-through; }
 .grow input[type=date] { font: inherit; padding: 4px 6px; max-width: 150px; }
 .grow .chip { min-height: 30px; padding: 3px 12px; }
+.bplink { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--lk-line); }
+.bplink .meta { overflow-wrap: anywhere; }

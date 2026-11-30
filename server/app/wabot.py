@@ -70,7 +70,7 @@ def public(s=None):
             "number": s.get("number", ""), "name": s.get("name", ""), "log": s["log"][-60:][::-1],
             "has_token": bool(s.get("token")), "has_secret": bool(s.get("app_secret")),
             "app_id": s.get("app_id", ""), "config_id": s.get("config_id", ""), "waba_id": s.get("waba_id", ""),
-            "linked": s.get("linked", ""), "connected_at": s.get("connected_at", 0)}
+            "linked": s.get("linked", ""), "connected_at": s.get("connected_at", 0),}
 
 
 def save(data):
@@ -159,13 +159,14 @@ def check():
     return {"number": s["number"], "name": s["name"], "quality": r.get("quality_rating", "")}
 
 
-def send_text(s, to, text, reply_to=None, by="Bahi bot"):
+def send_text(s, to, text, reply_to=None, by="Bahi bot", keep=True):
     msg = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to, "type": "text",
            "text": {"preview_url": True, "body": text[:4000]}}
     if reply_to:
         msg["context"] = {"message_id": reply_to}
     r = _api(s, f"{s['phone_id']}/messages", msg)
-    _sent(r, to, "text", text, "", by)
+    if keep:
+        _sent(r, to, "text", text, "", by)
     return r
 
 
@@ -355,9 +356,36 @@ def _inr(n):
     return store._inr(n)
 
 
+# A customer who sends one of these has what Bahi keeps of their WhatsApp chat deleted (the public data deletion
+# page tells them so). Works even with the statement bot off.
+FORGET_WORDS = ("delete my data", "delete my information", "मेरा डेटा हटाओ", "मेरा डेटा हटाएं", "मेरा डेटा हटाएँ", "मेरा डाटा हटाओ")
+
+
+def forget(number):
+    """Delete what Bahi keeps of a WhatsApp number: its messages, its lines in the bot's log, and enquiries made from
+    it that never became a party. Accounting records (Tally) are the business's, kept as tax law requires."""
+    number = re.sub(r"\D", "", number or "")
+    if len(number) < 10:
+        return 0
+    n = 0
+    try:
+        import crm
+        n = crm.wa_forget(number)
+    except Exception as e:
+        print("forget failed:", e)
+    with _lock:
+        st = load()
+        st["log"] = [x for x in st["log"] if re.sub(r"\D", "", x.get("number", ""))[-10:] != number[-10:]]
+        _write(st)
+    _human.pop(number, None)
+    _recent.pop(number, None)
+    _unknown.pop(number, None)
+    return n
+
+
 def handle(m):
     s = load()
-    if not s["on"] or not s.get("token"):
+    if not s.get("token"):
         return
     mid, frm = m.get("id", ""), m.get("from", "")
     now = time.time()
@@ -368,6 +396,16 @@ def handle(m):
             return
         _seen[mid] = now
     text = _text_of(m).strip().lower()
+    if re.sub(r"[^\w\s\u0900-\u097f]", "", text).strip() in FORGET_WORDS:
+        forget(frm)
+        try:
+            send_text(s, frm, "Done. We've deleted your WhatsApp messages and request history from our system. "
+                              "Your account records (bills and payments) are kept as the tax law requires.", keep=False)
+        except RuntimeError:
+            pass
+        return
+    if not s["on"]:
+        return
     words = s["words"]
     asked = any(re.search(r"(^|\W)" + re.escape(w) + r"($|\W)", text) for w in words) if text else False
     if not asked:

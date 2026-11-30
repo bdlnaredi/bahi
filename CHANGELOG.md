@@ -2,6 +2,16 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.50.0 (30 November 2026)
+
+- **Business web page** (Settings → Business web page): three public pages that open without a login.
+  - `/about`: a home page for your business, with your logo, name, what you deal in, address and map, phone, WhatsApp, email, hours and GSTIN.
+  - `/privacy`: a privacy policy.
+  - `/data-deletion`: how a customer gets their data deleted.
+
+  Meta asks for all three before it approves the WhatsApp app.
+- **Delete my data on WhatsApp:** a customer who sends "DELETE MY DATA" (or "मेरा डेटा हटाओ") has their WhatsApp messages, request history and enquiries deleted from Bahi, and gets a confirmation. Bills and payments in Tally aren't touched.
+
 ## 3.49.0 (30 November 2026)
 
 - **Festival greetings** (CRM → Greetings):

@@ -44,6 +44,7 @@ import brand
 import wabot
 import crm
 import greetings
+import bizpage
 import interest
 import gstr1
 import gstr3b
@@ -62,7 +63,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.49.0"
+APP_VERSION = "3.50.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -446,6 +447,23 @@ class Handler(BaseHTTPRequestHandler):
                 return r
             if path.startswith("/p/") and method == "GET":
                 return self.party_page(path, q)
+            if path in ("/about", "/about/", "/privacy", "/privacy-policy", "/data-deletion") and method == "GET":
+                # the business's public pages (home page, privacy policy, how to delete your data): no login
+                page = bizpage.about if path.startswith("/about") else bizpage.deletion if path == "/data-deletion" else bizpage.privacy
+                return self.send_html(page(), public=True)
+            if path == "/about/logo.png" and method == "GET":
+                lp = bizpage.logo_path()
+                if not lp:
+                    return self.send_json({"error": "not found"}, 404)
+                with open(lp, "rb") as f:
+                    data = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Cache-Control", "public, max-age=3600")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if method == "GET":
                 return self.serve_static(path)
             self.send_json({"error": "not found"}, 404)
@@ -555,12 +573,13 @@ document.getElementById("a").addEventListener("change", function () {{
 }});
 </script></body></html>"""
 
-    def send_html(self, body, status=200):
+    def send_html(self, body, status=200, public=False):
         body = body.encode() if isinstance(body, str) else body
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Robots-Tag", "noindex, nofollow")
+        self.send_header("Cache-Control", "no-cache" if public else "no-store")
+        if not public:
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -1078,6 +1097,13 @@ document.getElementById("a").addEventListener("change", function () {{
         # everything below the staff list is for the owner only, except the company screens
         if not u["owner"] and not path.startswith("/api/c/"):
             return self.send_json({"error": "Only the owner can do that."}, 403)
+        if path == "/api/bizpage":                     # the public business page's details
+            if method == "POST":
+                try:
+                    return self.send_json(bizpage.save(json.loads(self.body(16384) or b"{}")))
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+            return self.send_json(bizpage.settings())
         if path == "/api/wabot/connect" and method == "POST":
             data = json.loads(self.body(8192) or b"{}")
             try:

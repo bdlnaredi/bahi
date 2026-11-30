@@ -3199,7 +3199,7 @@ async function wabotSection() {
         <li>Tap <b>Connect WhatsApp Business app</b>, log in, choose <b>connect your existing WhatsApp Business app</b>, enter its number and confirm on the phone when the app asks. Bahi does the rest.</li>
         <li>Switch the bot on and send "statement" from a customer's phone to test.</li>
       </ol>
-      <p class="hint">The webhook address must open from the internet over https. If Bahi is behind Cloudflare Access, add a <b>Bypass</b> rule for <code>/api/wa/webhook</code> (only Meta's signed messages are accepted there). If Meta says this sign-up is only for Tech Providers, enrol your business as a Tech Provider in the app's dashboard (free; it needs business verification with your GST or Udyam certificate).</p>
+      <p class="hint">The webhook address must open from the internet over https. If Bahi is behind Cloudflare Access, add a <b>Bypass</b> rule for <code>/api/wa/webhook</code> (only Meta's signed messages are accepted there), and for <code>/about</code>, <code>/privacy</code> and <code>/data-deletion</code> so Meta and your customers can open those pages. If Meta says this sign-up is only for Tech Providers, enrol your business as a Tech Provider in the app's dashboard (free; it needs business verification with your GST or Udyam certificate).</p>
     </details>
     <form class="form" id="wbf">
       <label>Webhook address<span style="display:flex;gap:6px"><input readonly value="${h(hook)}">${copy(hook)}</span></label>
@@ -3212,6 +3212,12 @@ async function wabotSection() {
         <label>Phone number ID<input name="phone_id" inputmode="numeric" value="${h(w.phone_id)}" placeholder="e.g. 123456789012345"></label>
         <label>Access token<input name="token" type="password" autocomplete="off" placeholder="${w.has_token ? "Saved. Paste a new one to replace it" : "Paste the system user's token"}"></label>
       </details>
+      <div class="block-title" style="padding:6px 0 0">Privacy pages for Meta</div>
+      <p class="hint" style="margin:0">Meta asks for these two public pages before it approves the app. Bahi makes them from the details below. Paste the addresses in your Meta app under <b>App settings → Basic</b> (and your business page, ${h(location.origin)}/about, as the website).</p>
+      <label>Privacy policy URL<span style="display:flex;gap:6px"><input readonly value="${h(location.origin + "/privacy")}">${copy(location.origin + "/privacy")}<a class="chip" href="/privacy" target="_blank" rel="noopener">Open</a></span></label>
+      <label>User data deletion URL<span style="display:flex;gap:6px"><input readonly value="${h(location.origin + "/data-deletion")}">${copy(location.origin + "/data-deletion")}<a class="chip" href="/data-deletion" target="_blank" rel="noopener">Open</a></span></label>
+      <p class="hint" style="margin:0">The name, address and contact on these pages come from <a href="#/settings/bizpage">Settings → Business web page</a>.</p>
+      <p class="hint" style="margin:0">A customer who sends <b>DELETE MY DATA</b> (or मेरा डेटा हटाओ) gets their WhatsApp messages and request history deleted from Bahi straight away, as the deletion page promises. Bills and payments in Tally aren't touched.</p>
       <label>Words that ask for a statement<input name="words" value="${h(w.words.join(", "))}"><span class="hint">Any of these in the message (English or Hindi). Other messages are left for you to answer.</span></label>
       <label><span><input type="checkbox" name="help_reply" ${w.help_reply ? "checked" : ""}> Reply to other messages with “Send ${h(w.words[0] || "statement")} to get your statement”</span></label>
       <label>Statements per number per hour<input name="per_hour" type="number" min="1" max="20" value="${w.per_hour}"></label>
@@ -3280,6 +3286,40 @@ async function wabotSection() {
 }
 
 /* the company's logo and the signatory's signature, printed on Bahi's PDFs */
+/* the business's public web pages (no login): home page, privacy policy, data deletion */
+async function bizpageSection() {
+  const el = $("#bpsec"); if (!el) return;
+  const d = await api("/api/bizpage");
+  const o = location.origin;
+  const link = (p, t) => `<div class="bplink"><div><b>${t}</b><div class="meta">${h(o + p)}</div></div><span style="display:flex;gap:6px"><button class="chip" type="button" data-copy="${h(o + p)}">Copy</button><a class="chip" href="${p}" target="_blank" rel="noopener">Open</a></span></div>`;
+  el.innerHTML = `<div class="block-title"><span>Business web page</span></div>
+    <div class="info">Three public pages anyone can open without logging in: a page about your business, your privacy policy and how a customer gets their data deleted. Use the first as your website (Meta, Google, visiting cards) and give the other two to Meta for the WhatsApp app. Nothing from your Tally books is shown on them.</div>
+    <div style="padding:0 14px">${link("/about", "Home page")}${link("/privacy", "Privacy policy")}${link("/data-deletion", "Data deletion")}</div>
+    <form class="form" id="bpf">
+      <label>Business name<input name="name" maxlength="120" value="${h(d.name)}" placeholder="${h(d.default_name)}"></label>
+      <label>One line about you<input name="tagline" maxlength="160" value="${h(d.tagline)}" placeholder="e.g. Wholesale grocery and kirana since 1998"></label>
+      <label>About your business<textarea name="about" rows="4" maxlength="2000" placeholder="Who you are, what you sell, who you serve">${h(d.about)}</textarea></label>
+      <label>What you deal in<input name="deals" maxlength="600" value="${h(d.deals)}" placeholder="Comma between each, e.g. Rice, Pulses, Oil, Spices"></label>
+      <label>Address<textarea name="address" rows="2" maxlength="300">${h(d.address)}</textarea></label>
+      <label>Google Maps link (optional)<input name="map" type="url" maxlength="500" value="${h(d.map)}" placeholder="Google Maps → Share → Copy link"></label>
+      <div class="two"><label>Phone<input name="phone" type="tel" maxlength="40" value="${h(d.phone)}"></label><label>Email<input name="email" type="email" maxlength="120" value="${h(d.email)}"></label></div>
+      <label>Opening hours<input name="hours" maxlength="200" value="${h(d.hours)}" placeholder="e.g. Mon to Sat, 9 am to 8 pm"></label>
+      <div class="two"><label>GSTIN<input name="gstin" maxlength="15" value="${h(d.gstin)}" style="text-transform:uppercase"></label><label>Since (year)<input name="since" inputmode="numeric" maxlength="10" value="${h(d.since)}"></label></div>
+      ${d.companies.length > 1 ? `<label>Logo from<select name="logo_company"><option value="">Any company with a logo</option>${d.companies.map((c) => `<option ${c === d.logo_company ? "selected" : ""}>${h(c)}</option>`).join("")}</select></label>` : ""}
+      <p class="hint" style="margin:0">${d.has_logo ? "The logo comes from Settings → Logo and signature." : 'No logo yet. Add one in <a href="#/settings/brand">Settings → Logo and signature</a> and it shows here too.'} Your WhatsApp number shows once WhatsApp is connected. Phone, email and GSTIN help Meta and Google match the page to your business.</p>
+      <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button></div>
+      <div class="msg" id="bpmsg" role="status"></div></form>
+    <p class="hint" style="padding:0 14px 14px">If Bahi is behind Cloudflare Access, add a <b>Bypass</b> rule for <code>/about</code>, <code>/privacy</code> and <code>/data-deletion</code> so others can open them. Your login stays protected.</p>`;
+  el.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy); toast("Copied."); });
+  $("#bpf").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/bizpage", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+      toast("Saved."); bizpageSection().catch(fail);
+    } catch (err) { $("#bpmsg").textContent = err.message; }
+  };
+}
+
 async function brandSection() {
   const el = $("#brsec"); if (!el) return;
   if (!S.cid) { el.innerHTML = '<div class="block-title">Logo and signature</div><div class="info">Available after the first sync from Tally.</div>'; return; }
@@ -3370,6 +3410,7 @@ const SETTINGS = [
   ]],
   ["Customers and money", [
     ["brand", "Logo and signature", "M4 5h16v14H4z M4 15l4-4 4 4 3-3 5 5 M15 9h.01"],
+    ["bizpage", "Business web page", "M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0 M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18"],
     ["upi", "UPI payments", "M7 4h11 M7 9h11 M7 4c6 0 6 9 0 9h-1l8 8"],
     ["links", "Customer links", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
     ["interest", "Interest on overdue bills", "M19 5L5 19 M7 7h.01 M17 17h.01"],
@@ -3462,6 +3503,7 @@ async function vSettings(part) {
     <section class="page" id="upisec"></section>
     <section class="page" id="brsec"></section>
     <section class="page" id="wbsec"></section>
+    <section class="page" id="bpsec"></section>
     <section class="page" id="lnsec"></section>
     <section class="page" id="stsec"></section>
     <section class="page" id="tbsec"></section>
@@ -3492,7 +3534,7 @@ async function vSettings(part) {
       ${c.paused && S.sync.mode !== "paused" ? '<p class="hint" style="padding:0 14px"><span class="od">Syncing is paused for this company.</span></p>' : ""}
       <p class="hint" style="padding:0 14px 14px">If the company is still open in Tally, the next sync copies it again from scratch.</p>
     </section>`).join("")}`;
-  const PART = { sync: "#syncsec", offline: "#offsec", android: "[data-sec=android]", language: "[data-sec=language]", telegram: "#tgsec", interest: "#intsec", credit: "#crsec", upi: "#upisec", brand: "#brsec", wabot: "#wbsec",
+  const PART = { sync: "#syncsec", offline: "#offsec", android: "[data-sec=android]", language: "[data-sec=language]", telegram: "#tgsec", interest: "#intsec", credit: "#crsec", upi: "#upisec", brand: "#brsec", wabot: "#wbsec", bizpage: "#bpsec",
     links: "#lnsec", staff: "#stsec", password: "[data-sec=password]", backups: "#tbsec, #bksec, #cbsec", companies: "[data-cid]" };
   const keep = PART[part] || "#syncsec";
   view.querySelectorAll(":scope > section.page").forEach((sec) => { sec.hidden = !sec.matches(keep); });
@@ -3561,6 +3603,7 @@ async function vSettings(part) {
   upiSection().catch(() => {});
   brandSection().catch(() => {});
   wabotSection().catch(() => {});
+  bizpageSection().catch(() => {});
   (async () => {
     const cr = await api("/api/credit").catch(() => null);
     if (!cr || !$("#crsec")) return;
