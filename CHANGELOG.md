@@ -2,6 +2,10 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.50.1 (30 November 2026)
+
+- **Connect WhatsApp Business app:** linking failed with Meta's "Error validating verification code… redirect_uri" message. Bahi now tells Meta which page the sign-up ran on. If Meta still refuses, the message says which address to add in the Meta app.
+
 ## 3.50.0 (30 November 2026)
 
 - **Business web page** (Settings → Business web page): three public pages that open without a login.

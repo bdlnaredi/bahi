@@ -197,24 +197,46 @@ def send_pdf(s, to, data, filename, caption, by="Bahi bot"):
 # Meta's Embedded Signup (opened from Bahi with the Facebook JS SDK) lets the owner connect the number already on
 # their WhatsApp Business app: they keep using the app, and the API (Bahi) works on the same number. The signup
 # gives a one-time code, exchanged here (with the app secret) for a token for that WhatsApp account.
-def connect(code, waba_id="", phone_id=""):
+def connect(code, waba_id="", phone_id="", page=""):
     s = load()
     if not (s.get("app_id") and s.get("app_secret")):
         raise RuntimeError("Save the App ID and App secret first.")
-    q = urllib.parse.urlencode({"client_id": s["app_id"], "client_secret": s["app_secret"], "code": code})
-    try:
-        with urllib.request.urlopen(f"{GRAPH}/{s['version']}/oauth/access_token?{q}", timeout=40) as r:
-            tok = json.loads(r.read() or b"{}").get("access_token")
-    except urllib.error.HTTPError as e:
+    # Meta checks that the exchange names the page the sign-up pop-up ran on (its redirect_uri). Bahi tries that
+    # page's address, then the site's root, then none: a wrong address is refused before the code is used up.
+    page = page if re.match(r"^https?://[^\s]+$", page or "") else ""
+    tries, seen = [], set()
+    for ru in (page, page.split("#")[0].rstrip("/") + "/" if page else "", re.sub(r"^(https?://[^/]+).*$", r"\1/", page) if page else "", None):
+        if ru is not None and not ru:
+            continue
+        if ru in seen:
+            continue
+        seen.add(ru)
+        tries.append(ru)
+    tok, last = None, ""
+    for ru in tries:
+        p = {"client_id": s["app_id"], "client_secret": s["app_secret"], "code": code}
+        if ru:
+            p["redirect_uri"] = ru
         try:
-            msg = json.loads(e.read() or b"{}").get("error", {}).get("message", "")
-        except ValueError:
-            msg = ""
-        raise RuntimeError(msg or f"Meta refused the code (HTTP {e.code}). Try connecting again.")
-    except (urllib.error.URLError, OSError) as e:
-        raise RuntimeError(f"Can't reach Meta: {e}")
+            with urllib.request.urlopen(f"{GRAPH}/{s['version']}/oauth/access_token?{urllib.parse.urlencode(p)}", timeout=40) as r:
+                tok = json.loads(r.read() or b"{}").get("access_token")
+            break
+        except urllib.error.HTTPError as e:
+            try:
+                err = json.loads(e.read() or b"{}").get("error", {})
+            except ValueError:
+                err = {}
+            last = err.get("message", "") or f"Meta refused the code (HTTP {e.code})."
+            if "redirect_uri" not in last:          # anything but an address mismatch: no point trying others
+                break
+        except (urllib.error.URLError, OSError) as e:
+            raise RuntimeError(f"Can't reach Meta: {e}")
     if not tok:
-        raise RuntimeError("Meta sent no token. Try connecting again.")
+        if "redirect_uri" in last:
+            raise RuntimeError(last.rstrip(".") + ". In your Meta app, open Facebook Login for Business → Settings and add "
+                               + (re.sub(r"^(https?://[^/]+).*$", r"\1/", page) if page else "your Bahi address")
+                               + " to Valid OAuth Redirect URIs and Allowed Domains for the JavaScript SDK, then connect again.")
+        raise RuntimeError((last or "Meta sent no token.") + " Try connecting again.")
     s2 = {**s, "token": tok}
     waba_id = re.sub(r"\D", "", str(waba_id or ""))
     phone_id = re.sub(r"\D", "", str(phone_id or ""))

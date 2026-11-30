@@ -3270,7 +3270,7 @@ async function wabotSection() {
         $("#wbmsg").textContent = "Linking";
         setTimeout(async () => {           // Meta's message with the account's ids comes just before or after
           try {
-            const r = await post("/api/wabot/connect", { code, ...ids });
+            const r = await post("/api/wabot/connect", { code, ...ids, page: location.origin + location.pathname });
             toast(`Linked${r.number ? ": " + r.number : ""}.`);
             if (r.notes && r.notes.length) $("#wbmsg").textContent = "Linked. Note: " + r.notes.join("; ");
             await post("/api/wabot", { on: true });
@@ -3285,7 +3285,6 @@ async function wabotSection() {
   if (on) on.onchange = async () => { try { await post("/api/wabot", { on: on.checked }); toast(on.checked ? "The bot answers now." : "The bot is off."); wabotSection().catch(fail); } catch (err) { on.checked = !on.checked; toast(err.message); } };
 }
 
-/* the company's logo and the signatory's signature, printed on Bahi's PDFs */
 /* the business's public web pages (no login): home page, privacy policy, data deletion */
 async function bizpageSection() {
   const el = $("#bpsec"); if (!el) return;
@@ -3320,6 +3319,7 @@ async function bizpageSection() {
   };
 }
 
+/* the company's logo and the signatory's signature, printed on Bahi's PDFs */
 async function brandSection() {
   const el = $("#brsec"); if (!el) return;
   if (!S.cid) { el.innerHTML = '<div class="block-title">Logo and signature</div><div class="info">Available after the first sync from Tally.</div>'; return; }
