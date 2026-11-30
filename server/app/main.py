@@ -63,7 +63,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.51.0"
+APP_VERSION = "3.52.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -415,6 +415,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if full.endswith("index.html"):
+            self.send_header("X-Bahi-Shell", "1")        # the app itself (the offline copy keeps only this)
+            self.send_header("Vary", "Cookie")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -464,6 +467,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(data)
                 return
+            if method == "GET" and path in ("", "/") and not self.authed() \
+                    and "BahiAndroid" not in (self.headers.get("User-Agent") or ""):
+                # visitors who aren't logged in see the business's home page, with a Login button (to /login);
+                # the Android app goes straight to its login
+                return self.send_html(bizpage.about(home=True), public=True)
             if method == "GET":
                 return self.serve_static(path)
             self.send_json({"error": "not found"}, 404)

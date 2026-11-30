@@ -3292,7 +3292,7 @@ async function bizpageSection() {
   const o = location.origin;
   const link = (p, t) => `<div class="bplink"><div><b>${t}</b><div class="meta">${h(o + p)}</div></div><span style="display:flex;gap:6px"><button class="chip" type="button" data-copy="${h(o + p)}">Copy</button><a class="chip" href="${p}" target="_blank" rel="noopener">Open</a></span></div>`;
   el.innerHTML = `<div class="block-title"><span>Business web page</span></div>
-    <div class="info">Three public pages anyone can open without logging in: a page about your business, your privacy policy and how a customer gets their data deleted. Use the first as your website (Meta, Google, visiting cards) and give the other two to Meta for the WhatsApp app. Nothing from your Tally books is shown on them.</div>
+    <div class="info">Three public pages anyone can open without logging in: a page about your business, your privacy policy and how a customer gets their data deleted. Use the first as your website (Meta, Google, visiting cards) and give the other two to Meta for the WhatsApp app. Nothing from your Tally books is shown on them. Anyone who opens your main address (${h(o)}) without being logged in sees the home page too, with a <b>Login</b> button for you and your staff.</div>
     <div style="padding:0 14px">${link("/about", "Home page")}${link("/privacy", "Privacy policy")}${link("/data-deletion", "Data deletion")}</div>
     <form class="form" id="bpf">
       <label>Business name<input name="name" maxlength="120" value="${h(d.name)}" placeholder="${h(d.default_name)}"></label>
@@ -5110,7 +5110,9 @@ function pickCompany() {
 }
 
 async function start() {
-  try { S.me = await api("/api/me"); renderAccount(); await loadCompanies(); } catch (e) { return fail(e); }
+  try { S.me = await api("/api/me");
+    if (location.pathname !== "/") history.replaceState(null, "", "/" + location.hash);   /* from /login back to the main address */
+    renderAccount(); await loadCompanies(); } catch (e) { return fail(e); }
   applyTabs();
   $("#tabs").hidden = false;
   route();
@@ -5127,6 +5129,8 @@ $("#back").onclick = () => history.length > 1 ? history.back() : (location.hash 
 /* the round button with your initial, top right: who is logged in, and Log out */
 async function logOut() {
   try { await fetch("/api/logout"); } catch (e) {}
+  // in a browser, back to the business's home page at the main address; the Android app shows its login
+  if (!window.BahiAndroid && navigator.onLine) { location.replace("/"); return; }
   location.hash = "#/"; showLogin();
 }
 function renderAccount() {

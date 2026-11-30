@@ -2,6 +2,10 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 3.52.0 (30 November 2026)
+
+- **Home page at the main address:** someone who isn't logged in now sees your business home page instead of the sign-in. A **Login** button at the top opens the sign-in (`/login`). After logging in you're back at the main address in the app, and logging out brings you back to the home page. The Android app still opens its sign-in directly. The offline copy of the app is never replaced by the home page.
+
 ## 3.51.0 (30 November 2026)
 
 - **Customer links in bulk** (Settings → Customer links):

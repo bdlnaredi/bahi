@@ -179,7 +179,8 @@ records under <a href="https://www.whatsapp.com/legal/privacy-policy" rel="noope
     return _page("Delete your data", body, b)
 
 
-def about():
+def about(home=False):
+    """The home page. home=True is the main address for visitors who aren't logged in: it adds the Login button."""
     b, e = _biz(), html.escape
     n = e(b["name"])
     logo = f'<img class="logo" src="/about/logo.png" alt="{n} logo">' if logo_path() else \
@@ -208,7 +209,8 @@ def about():
     if b["since"]:
         info.append(f'<div><span>Since</span><b>{e(b["since"])}</b></div>')
     about_txt = "".join(f"<p>{e(p)}</p>" for p in b["about"].split("\n") if p.strip())
-    body = f"""<div class="hero">{logo}<h1>{n}</h1>{f'<p class="sub">{e(b["tagline"])}</p>' if b["tagline"] else ""}
+    top = '<div class="top"><a class="login" href="/login">Login</a></div>' if home else ""
+    body = f"""{top}<div class="hero">{logo}<h1>{n}</h1>{f'<p class="sub">{e(b["tagline"])}</p>' if b["tagline"] else ""}
 <div class="acts">{"".join(acts)}</div></div>
 {f'<h2>About us</h2>{about_txt}' if about_txt else ""}
 {f'<h2>What we deal in</h2><div class="chips">{"".join(f"<span>{e(x)}</span>" for x in deals)}</div>' if deals else ""}
@@ -221,6 +223,8 @@ place-items:center;font-size:40px;font-weight:700;color:#fff;background:var(--ac
 border:1px solid var(--line);text-decoration:none;font-weight:600;color:var(--ink)}.btn.wa{background:#25d366;border-color:#25d366;color:#fff}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips span{padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--acc) 10%,transparent)}
 .kv>div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}.kv>div:last-child{border:0}
+.top{display:flex;justify-content:flex-end;margin:-8px -6px 0}.login{display:inline-block;padding:8px 18px;border-radius:999px;
+background:var(--acc);color:#fff;text-decoration:none;font-weight:600}.login:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .kv span{color:var(--ink2);flex:none}.kv b{font-weight:500;text-align:right;overflow-wrap:anywhere}"""
     return page.replace("</style>", css + "</style>", 1).replace(f"<title>{e(b['name'])} · {n}</title>", f"<title>{n}</title>"
         + (f'<meta name="description" content="{e(b["tagline"] or b["about"][:150])}">' if b["tagline"] or b["about"] else ""))

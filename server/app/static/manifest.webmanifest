@@ -1,7 +1,7 @@
 {
   "name": "Bahi — Tally on your phone",
   "short_name": "Bahi",
-  "start_url": "/",
+  "start_url": "/login",
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",

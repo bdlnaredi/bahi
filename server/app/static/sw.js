@@ -1,12 +1,12 @@
 /* Bahi service worker: always try the server first, fall back to the saved copy when offline */
-const SHELL = "bahi-shell-v80", DATA = "bahi-data-v1";
+const SHELL = "bahi-shell-v81", DATA = "bahi-data-v1";
 // saved data is found whatever order a screen puts its settings in (the app's "download for offline" uses the same key)
 function dataKey(u) {
   const url = new URL(u);
   const p = [...url.searchParams.entries()].filter(([, v]) => v !== "").sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   return url.origin + url.pathname + (p.length ? "?" + new URLSearchParams(p).toString() : "");
 }
-const FILES = ["/", "/index.html", "/style.css", "/app.js", "/hindi.js", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"];
+const FILES = ["/index.html", "/style.css", "/app.js", "/hindi.js", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -21,9 +21,9 @@ self.addEventListener("activate", (e) => {
 const DOWN = (res) => res.status >= 500;
 const later = (ms) => new Promise((r) => setTimeout(() => r("slow"), ms));
 
-async function serverOr(req, cache, key, ms, mark) {
+async function serverOr(req, cache, key, ms, mark, keep = () => true) {
   const net = fetch(req, { cache: "no-store" }).then((res) => {
-    if (res.ok || res.type === "opaque") cache.put(key, res.clone());
+    if ((res.ok || res.type === "opaque") && keep(res)) cache.put(key, res.clone());
     return res;
   });
   const saved = async () => {
@@ -62,8 +62,11 @@ self.addEventListener("fetch", (e) => {
   }
 
   if (url.origin === location.origin) {
-    const key = !url.pathname.includes(".") ? "/index.html" : url.pathname;
-    e.respondWith((async () => serverOr(req, await caches.open(SHELL), key, 4000, false))().catch(() => new Response("Offline", { status: 503 })));
+    const page = !url.pathname.includes(".") || url.pathname === "/index.html";
+    const key = page ? "/index.html" : url.pathname;
+    // a page is kept as the app's offline copy only when it is the app (not the business's public home page)
+    const keep = page ? (res) => res.headers.get("X-Bahi-Shell") === "1" : undefined;
+    e.respondWith((async () => serverOr(req, await caches.open(SHELL), key, 4000, false, keep))().catch(() => new Response("Offline", { status: 503 })));
     return;
   }
   // fonts: saved copy first, refresh in background
