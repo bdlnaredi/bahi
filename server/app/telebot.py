@@ -144,7 +144,7 @@ def ledger_text(cid, name):
 
 def party_link(cid, name):
     """The party's customer link, when Settings has the address customers use (Telegram can't know it)."""
-    if not links.base():
+    if not links.base() or not links.enabled():
         return ""
     co = next((c["name"] for c in store.companies() if c["id"] == cid), None)
     return links.url(links.get(co, name)) if co else ""

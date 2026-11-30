@@ -528,7 +528,8 @@ Every party can have a private link to their own account: their ledger (any fina
 - **Get a party's link:** open their ledger and tap **Customer link** (copy, share or open it).
 - **Sent automatically:** the link goes with every ledger or voucher PDF you share with the party, with WhatsApp reminders from Dues and the follow-up list, and in Telegram ledger answers (to forward).
 - **The address customers use:** set it in **Settings, Customer links** (for example `https://books.yourdomain.com`). Customers must be able to open it from the internet, for example through a Cloudflare Tunnel to Bahi on Unraid. Left empty, links use the address you open Bahi with, which only works inside your network unless that address is public.
-- **Stop a link:** Settings, Customer links, **Stop link**. It stops working at once; the party gets a new one the next time you share something with them.
+- **Stop links:** Settings, Customer links. Tap **Stop** next to one link, or stop many at once: show **All**, **Never opened** or **Not opened 3+ months**, search if you like, tick **Select all** (or tick the ones you want) and tap **Stop selected**. Stopped links stop working at once and are deleted; a party gets a new one the next time you share something with them (or send month-end statements).
+- **Switch them all off:** the **Customer links** switch at the top. While it's off, no links are made or sent (messages and statements go without them) and links already given out don't open. Switch it on again and those links work again.
 - Links are kept in `links.json` in the Bahi data folder, so they keep working after a full sync or a restored backup.
 
 ## UPI payment requests

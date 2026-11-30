@@ -745,7 +745,7 @@ async function partyLink(party) {
     const d = await api(cpath("party_link", { party }));
     LINKS[key] = d.base ? d.url : location.origin + d.path;
     if (d.upi) LINKS_UPI[LINKS[key]] = true;
-  } catch (e) { return ""; }
+  } catch (e) { S.linksOff = /off/.test(e.message); return ""; }
   return LINKS[key];
 }
 // pay: add the UPI payment page (when the company has a UPI ID) for a request or reminder
@@ -768,7 +768,7 @@ document.addEventListener("click", async (ev) => {
 
 async function linkDialog(party) {
   const link = await partyLink(party);
-  if (!link) { toast("Couldn't make the link."); return; }
+  if (!link) { toast(S.linksOff ? "Customer links are off. Turn them on in Settings → Customer links." : "Couldn't make the link."); return; }
   const local = /^https?:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(link);
   const dlg = $("#sheet");
   dlg.innerHTML = `<h3>Customer link</h3><div style="padding:0 14px 14px">
@@ -1445,7 +1445,7 @@ async function vStatements() {
   setTitle(true);
   const d = await api(cpath("statements"));
   const mon = new Date(d.month + "-01T00:00").toLocaleString("en-IN", { month: "long", year: "numeric" });
-  const msg = (r) => `Dear ${r.party},\nYour account with ${d.company} shows ${rupees(r.balance)} due as on ${fdate(new Date().toISOString().slice(0, 10))}.\nSee your full statement and bills here: ${r.url}\nPlease ignore if already paid. Thank you.`;
+  const msg = (r) => `Dear ${r.party},\nYour account with ${d.company} shows ${rupees(r.balance)} due as on ${fdate(new Date().toISOString().slice(0, 10))}.${r.url ? `\nSee your full statement and bills here: ${r.url}` : ""}\nPlease ignore if already paid. Thank you.`;
   const left = d.parties.length - d.sent;
   view.innerHTML = `<div class="crumbs"><a href="#/reports">Reports</a></div><h1 class="title">Month-end statements</h1>
     <p class="subtitle">${mon}: ${d.sent} of ${d.parties.length} sent</p>
@@ -3377,26 +3377,58 @@ async function linksSection() {
   if (!el) return;
   const d = await api("/api/links");
   const ago = (t) => t ? fdate(new Date(t * 1000).toISOString().slice(0, 10)) : "not yet";
-  el.innerHTML = `<div class="block-title">Customer links <span>${d.links.length} given out</span></div>
+  const st = (S.lnst = S.lnst || { f: "all", q: "", sel: new Set() });
+  const old = Date.now() / 1000 - 90 * 86400;
+  const filt = (l) => (st.f === "all" || (st.f === "never" && !l.views) || (st.f === "old" && (l.opened || l.created || 0) < old))
+    && (!st.q || l.party.toLowerCase().includes(st.q.toLowerCase()));
+  const list = d.links.filter(filt);
+  st.sel = new Set([...st.sel].filter((t) => d.links.some((l) => l.token === t)));
+  const nNever = d.links.filter((l) => !l.views).length, nOld = d.links.filter((l) => (l.opened || l.created || 0) < old).length;
+  const post = (b) => api("/api/links", { method: "POST", body: JSON.stringify(b) });
+  el.innerHTML = `<div class="block-title">Customer links <span>${d.on ? `${d.links.length} given out` : "Off"}</span></div>
+    <div class="intoggle" style="padding:12px 14px;border-bottom:1px solid var(--lk-line)"><div><b>Customer links ${d.on ? "on" : "off"}</b>
+      <div class="meta">${d.on ? "Each party's link goes with what you share with them." : "No links are made or sent, and the links already given out don't open. Switch on again and they work again."}</div></div>
+      <label class="switch"><input type="checkbox" id="lnon" ${d.on ? "checked" : ""} aria-label="Customer links on"><span></span></label></div>
     <form class="form" id="lnf">
       <label>Address customers open the links with<input type="url" name="base" value="${h(d.base)}" placeholder="${h(location.origin)}"></label>
       <button class="btn primary" type="submit">Save</button>
       <p class="hint">Each party gets a private link to see their own ledger, pending bills and invoices any time; nothing else of yours. It goes with every ledger or voucher you share with them, and with WhatsApp reminders. Customers must be able to open this address from the internet (for example through a Cloudflare Tunnel to Bahi). Leave it empty to use the address you open Bahi with.</p></form>
-    ${d.links.length ? `<div class="block-title" style="padding-top:4px">Links</div>${d.links.map((l) => `<div class="row" style="cursor:default"><div class="main">
+    ${d.links.length ? `<div class="block-title" style="padding-top:4px">Links</div>
+      <div class="toolbar" style="padding:0 14px" role="group" aria-label="Show">
+        <button class="chip ${st.f === "all" ? "on" : ""}" data-lf="all">All <span class="cnt">${d.links.length}</span></button>
+        <button class="chip ${st.f === "never" ? "on" : ""}" data-lf="never">Never opened <span class="cnt">${nNever}</span></button>
+        <button class="chip ${st.f === "old" ? "on" : ""}" data-lf="old">Not opened 3+ months <span class="cnt">${nOld}</span></button></div>
+      <div style="padding:0 14px"><input class="search" type="search" id="lnq" placeholder="Search party" aria-label="Search party" value="${h(st.q)}"></div>
+      <div class="lnbar"><label class="lnall"><input type="checkbox" id="lnall" ${list.length && list.every((l) => st.sel.has(l.token)) ? "checked" : ""}> Select all ${list.length}</label>
+        <button class="btn small" id="lnstop" ${st.sel.size ? "" : "disabled"}>Stop ${st.sel.size || ""} selected</button></div>
+      ${list.map((l) => `<label class="row lnrow" style="cursor:pointer"><input type="checkbox" data-sel="${h(l.token)}" ${st.sel.has(l.token) ? "checked" : ""} aria-label="Select ${h(l.party)}"><div class="main">
         <div class="name">${h(l.party)}</div><div class="meta">${S.companies.length > 1 ? h(l.company) + ", " : ""}opened ${l.views ? `${l.views} time${l.views > 1 ? "s" : ""}, last ${ago(l.opened)}` : "not yet"}</div></div>
-        <button class="chip" data-stop="${h(l.token)}">Stop link</button></div>`).join("")}
-      <p class="hint" style="padding:6px 14px 14px">Stopping a link makes it stop working at once; the party gets a new one the next time you share something with them.</p>` : ""}`;
+        <button class="chip" type="button" data-stop="${h(l.token)}">Stop</button></label>`).join("") || '<div class="empty">None here.</div>'}
+      <p class="hint" style="padding:6px 14px 14px">A stopped link stops working at once and is deleted. The party gets a new link the next time you share something with them (or send month-end statements). To stop all links for now, switch Customer links off above.</p>` : ""}`;
+  const redraw = () => linksSection().catch(fail);
+  const clear = () => Object.keys(LINKS).forEach((k) => delete LINKS[k]);
   $("#lnf").onsubmit = async (e) => {
     e.preventDefault();
-    await fetch("/api/links", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ base: e.target.base.value.trim() }) });
-    Object.keys(LINKS).forEach((k) => delete LINKS[k]);
-    toast("Saved"); linksSection().catch(fail);
+    await post({ base: e.target.base.value.trim() }); clear();
+    toast("Saved"); redraw();
   };
-  el.querySelectorAll("[data-stop]").forEach((b) => b.onclick = async () => {
-    if (!confirm("Stop this link? It will stop working straight away.")) return;
-    await fetch("/api/links", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revoke: b.dataset.stop }) });
-    Object.keys(LINKS).forEach((k) => delete LINKS[k]);
-    linksSection().catch(fail);
+  $("#lnon").onchange = async (e) => {
+    if (!e.target.checked && !confirm("Switch customer links off? Links already sent to customers stop opening until you switch them back on.")) { e.target.checked = true; return; }
+    try { await post({ on: e.target.checked }); clear(); toast(e.target.checked ? "Customer links on." : "Customer links off."); } catch (err) { toast(err.message); }
+    redraw();
+  };
+  el.querySelectorAll("[data-lf]").forEach((b) => b.onclick = () => { st.f = b.dataset.lf; redraw(); });
+  const q = $("#lnq"); if (q) q.onchange = () => { st.q = q.value.trim(); redraw(); };
+  el.querySelectorAll("[data-sel]").forEach((c) => c.onchange = () => { c.checked ? st.sel.add(c.dataset.sel) : st.sel.delete(c.dataset.sel); redraw(); });
+  const all = $("#lnall"); if (all) all.onchange = () => { list.forEach((l) => all.checked ? st.sel.add(l.token) : st.sel.delete(l.token)); redraw(); };
+  const stop = async (tokens) => {
+    try { const r = await post({ revoke_many: tokens }); clear(); tokens.forEach((t) => st.sel.delete(t)); toast(`Stopped ${r.stopped} link${r.stopped === 1 ? "" : "s"}.`); } catch (err) { toast(err.message); }
+    redraw();
+  };
+  const sb = $("#lnstop"); if (sb) sb.onclick = () => { if (confirm(`Stop ${st.sel.size} link${st.sel.size === 1 ? "" : "s"}? They stop working straight away.`)) stop([...st.sel]); };
+  el.querySelectorAll("[data-stop]").forEach((b) => b.onclick = (ev) => {
+    ev.preventDefault();
+    if (confirm("Stop this link? It will stop working straight away.")) stop([b.dataset.stop]);
   });
 }
 
@@ -3442,7 +3474,7 @@ async function vSettingsMenu() {
     upi: upiOn ? "On" : '<span class="off">Off</span>',
     wabot: wb ? (wb.on && wb.configured ? "On" : '<span class="off">Off</span>') : "",
     brand: br ? ([br.logo ? "Logo" : "", br.sign ? "Signature" : ""].filter(Boolean).join(" · ") || '<span class="off">Not added</span>') : "",
-    links: ln ? `${ln.links.length} given out` : "",
+    links: ln ? (ln.on === false ? "Off" : `${ln.links.length} given out`) : "",
     interest: it ? (it.on ? `${it.rate}% a year` : '<span class="off">Off</span>') : "",
     credit: cr ? (cr.on ? `Over ${cr.days} days` : '<span class="off">Off</span>') : "",
     telegram: tg ? (tg.configured ? "On" : '<span class="off">Off</span>') : "",

@@ -63,7 +63,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "3.50.1"
+APP_VERSION = "3.51.0"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -1181,6 +1181,11 @@ document.getElementById("a").addEventListener("change", function () {{
                     links.set_base(str(data.get("base") or ""))
                 if data.get("revoke"):
                     links.revoke(str(data["revoke"]))
+                if isinstance(data.get("revoke_many"), list):
+                    n = links.revoke_many(data["revoke_many"][:20000])
+                    return self.send_json({**links.listing(), "stopped": n})
+                if "on" in data:
+                    links.set_enabled(bool(data["on"]))
             return self.send_json(links.listing())
 
         if path == "/api/cloud":                # copies of the backups in Google Drive / OneDrive
@@ -1365,8 +1370,8 @@ document.getElementById("a").addEventListener("change", function () {{
             note = unquote(q.get("note", "")) or (f"{party} to {co['name']}" if party else f"Payment to {co['name']}")
             link = upi.uri(co["name"], amount, note)
             out = {"on": True, "uri": link, "qr": upi.qr_svg(link), "vpa": upi.get(co["name"])["vpa"]}
-            if party and store.ledger_exists(cid, party):
-                tok = links.get(co["name"], party)
+            tok = links.get(co["name"], party) if party and store.ledger_exists(cid, party) else None
+            if tok:
                 origin = (self.headers.get("X-Forwarded-Proto") or "http") + "://" + (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "")
                 out["pay_path"] = f"/p/{tok}/pay" + (f"?am={amount:.2f}" if amount > 0 else "")
                 out["pay_url"] = links.url(tok, origin) + "/pay" + (f"?am={amount:.2f}" if amount > 0 else "")
@@ -1382,6 +1387,8 @@ document.getElementById("a").addEventListener("change", function () {{
             if not co or not store.ledger_exists(cid, party):
                 return self.send_json({"error": "No such ledger."}, 404)
             tok = links.get(co["name"], party)
+            if not tok:
+                return self.send_json({"error": "Customer links are off (Settings, Customer links).", "off": True}, 409)
             origin = (self.headers.get("X-Forwarded-Proto") or "http") + "://" + (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "")
             return self.send_json({"url": links.url(tok, origin), "path": f"/p/{tok}", "base": links.base(), "upi": bool(upi.get(co["name"]))})
 

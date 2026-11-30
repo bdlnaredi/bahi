@@ -47,10 +47,25 @@ def set_base(url):
     return url
 
 
-def get(company, party, create=True):
-    """The party's link token: the existing one, or a new one."""
+def enabled():
+    """Settings, Customer links: off means no link is made or sent, and every link given out stops working (they
+    work again when it's turned back on)."""
+    return not _load().get("off")
+
+
+def set_enabled(on):
     with _lock:
         d = _load()
+        d["off"] = not on
+        _save(d)
+
+
+def get(company, party, create=True):
+    """The party's link token: the existing one, or a new one. None while customer links are off."""
+    with _lock:
+        d = _load()
+        if d.get("off"):
+            return None
         for tok, l in d["links"].items():
             if l["company"] == company and l["party"] == party and not l.get("revoked"):
                 return tok
@@ -63,13 +78,22 @@ def get(company, party, create=True):
 
 
 def revoke(token):
+    return revoke_many([token]) > 0
+
+
+def revoke_many(tokens):
+    """Stop links: they stop working at once and are deleted. A party gets a new link the next time something is
+    shared with them."""
+    tokens = {str(t) for t in tokens or []}
     with _lock:
         d = _load()
-        if token in d["links"]:
-            d["links"][token]["revoked"] = time.time()
-            _save(d)
-            return True
-    return False
+        n = 0
+        for t in list(d["links"]):
+            if t in tokens or d["links"][t].get("revoked"):     # older stopped links go too
+                n += t in tokens
+                d["links"].pop(t)
+        _save(d)
+    return n
 
 
 def find(token):
@@ -79,7 +103,7 @@ def find(token):
     with _lock:
         d = _load()
         l = d["links"].get(token)
-        if not l or l.get("revoked"):
+        if not l or l.get("revoked") or d.get("off"):
             return None
         if time.time() - l.get("opened", 0) > 60:
             l["opened"] = time.time()
@@ -94,9 +118,11 @@ def find(token):
 def listing():
     d = _load()
     out = [{"token": t, **l} for t, l in d["links"].items() if not l.get("revoked")]
-    return {"base": d.get("base", ""), "links": sorted(out, key=lambda x: (x["company"], x["party"].lower()))}
+    return {"base": d.get("base", ""), "on": not d.get("off"), "links": sorted(out, key=lambda x: (x["company"], x["party"].lower()))}
 
 
 def url(token, origin=""):
+    if not token:
+        return ""
     b = base() or (origin or "").rstrip("/")
     return f"{b}/p/{token}" if b else f"/p/{token}"
