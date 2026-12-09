@@ -1168,7 +1168,27 @@ def voucher_pdf(d):
 
 # ---------------------------------------------------------------- Ledger Account
 
-def ledger_pdf(d):
+# the statement in Hindi (customer links): labels, Dr/Cr as नामे/जमा and the usual voucher types; names stay as in Tally
+HI_LABELS = {"Ledger Account": "खाता विवरण", "Date": "दिनांक", "Particulars": "विवरण", "Vch Type": "प्रकार",
+             "Vch No.": "संख्या", "Debit": "नामे", "Credit": "जमा", "Opening Balance": "प्रारंभिक शेष",
+             "Closing Balance": "अंतिम शेष", "Continued...": "आगे जारी...", "to": "से"}
+HI_VTYPE = [("Credit Note", "क्रेडिट नोट"), ("Debit Note", "डेबिट नोट"), ("Sales Order", "बिक्री ऑर्डर"),
+            ("Purchase Order", "खरीद ऑर्डर"), ("Sales", "बिक्री"), ("Sale", "बिक्री"), ("Purchase", "खरीद"),
+            ("Receipt", "प्राप्ति"), ("Payment", "भुगतान"), ("Journal", "जर्नल"), ("Contra", "कॉन्ट्रा"),
+            ("Delivery Note", "डिलीवरी नोट"), ("Receipt Note", "माल प्राप्ति"), ("Tax Invoice", "कर बीजक"), ("Invoice", "बीजक")]
+
+
+def hi_vtype(v):
+    """Voucher type names in Hindi, word for word ("GST Sales" becomes "GST बिक्री")."""
+    out = str(v or "")
+    for en, hi in HI_VTYPE:
+        out = re.sub(r"\b" + re.escape(en) + r"\b", hi, out)
+    return out
+
+
+def ledger_pdf(d, lang="en"):
+    T = (lambda k: HI_LABELS.get(k, k)) if lang == "hi" else (lambda k: k)
+    VT = hi_vtype if lang == "hi" else (lambda v: v)
     Lg = d["ledger"]
     X = Lg.get("extra") or {}
     p = PDF()
@@ -1181,18 +1201,18 @@ def ledger_pdf(d):
         y -= 22
         p.text(PDF.W / 2, y, Lg["name"], 11, "B", "center")
         y -= 11
-        p.text(PDF.W / 2, y, "Ledger Account", 8.5, "R", "center")
+        p.text(PDF.W / 2, y, T("Ledger Account"), 8.5, "R", "center")
         for a in X.get("address", [])[:3]:
             y -= 10
             p.text(PDF.W / 2, y, a, 8, "R", "center")
         y -= 14
-        p.text(R, y, f"{tdate(d['from'])} to {tdate(d['to'])}", 8.5, "B", "right")
+        p.text(R, y, f"{tdate(d['from'])} {T('to')} {tdate(d['to'])}", 8.5, "B", "right")
         y -= 6
         p.line(L, y, R, y, 0.6)
         y -= 11
         for k, lab, al in (("date", "Date", "left"), ("part", "Particulars", "left"), ("type", "Vch Type", "left"),
                            ("no", "Vch No.", "left"), ("dr", "Debit", "right"), ("cr", "Credit", "right")):
-            p.text(cx[k], y, lab, 8.5, "I" if k in ("dr", "cr") else "R", al)
+            p.text(cx[k], y, T(lab), 8.5, "I" if k in ("dr", "cr") and lang != "hi" else "R", al)
         y -= 5
         p.line(L, y, R, y, 0.6)
         return y - 13
@@ -1224,14 +1244,14 @@ def ledger_pdf(d):
         return y
 
     if abs(d["opening"]) > 0.005:
-        y = row(y, tdate(d["from"]), "", "Opening Balance", "", "", d["opening"], bold=True)
+        y = row(y, tdate(d["from"]), "", T("Opening Balance"), "", "", d["opening"], bold=True)
     for e in d["entries"]:
         if y < 70:
-            p.text(R, y - 4, "Continued...", 7.5, "I", "right")
+            p.text(R, y - 4, T("Continued..."), 7.5, "R" if lang == "hi" else "I", "right")
             p.new_page()
             y = header(False)
         a = e["amount"]
-        y = row(y, tdate(e["date"]), "To" if a > 0 else "By", e.get("against") or e["vtype"], e["vtype"],
+        y = row(y, tdate(e["date"]), ("To" if a > 0 else "By") if lang != "hi" else "", e.get("against") or VT(e["vtype"]), VT(e["vtype"]),
                 e["number"], a, e.get("narration") or "")
     if y < 110:
         p.new_page()
@@ -1244,8 +1264,9 @@ def ledger_pdf(d):
     y -= 14
     closing = round(dr_tot - cr_tot, 2)
     if abs(closing) > 0.005:
-        p.text(cx["part"], y, "By" if closing > 0 else "To", 8.5)
-        p.text(cx["part"] + 16, y, "Closing Balance", 9, "B")
+        if lang != "hi":
+            p.text(cx["part"], y, "By" if closing > 0 else "To", 8.5)
+        p.text(cx["part"] + 16, y, T("Closing Balance"), 9, "B")
         p.text(cx["cr"] if closing > 0 else cx["dr"], y, inr(abs(closing)), 8.5, "B", "right")
         y -= 6
     p.line(cx["dr"] - 70, y, R, y, 0.5)

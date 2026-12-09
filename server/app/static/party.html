@@ -61,11 +61,15 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 1
 .mail input { flex: 1 1 200px; min-width: 0; font: inherit; font-size: 16px; padding: 9px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); }
 .mail input:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mail .msg { font-size: 13px; margin-top: 6px; min-height: 1em; }
+.langsw { display: flex; justify-content: flex-end; gap: 4px; margin: 0 0 8px; }
+.langsw button { font: inherit; font-size: 14px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink-2); cursor: pointer; }
+.langsw button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.langsw button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .linkbtn { background: none; border: 0; color: var(--accent); font: inherit; font-size: 14px; padding: 4px 0; cursor: pointer; text-decoration: underline; }
 </style>
 </head>
 <body>
-<main id="app"><div class="err">Loading your account ...</div></main>
+<main id="app"><div class="err">Loading your account ... / आपका खाता खुल रहा है ...</div></main>
 <script>
 (function () {
   "use strict";
@@ -73,12 +77,40 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 1
   const app = document.getElementById("app");
   const nf = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const h = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // English or Hindi: chosen on the page (remembered on this phone), or ?lang=hi in the link, or the phone's language
+  let lang = (() => {
+    const q = new URLSearchParams(location.search).get("lang");
+    if (q === "hi" || q === "en") return q;
+    try { const s = localStorage.getItem("bahi.lang"); if (s === "hi" || s === "en") return s; } catch (e) {}
+    return /^hi\b/i.test(navigator.language || "") ? "hi" : "en";
+  })();
+  const HI = {
+    "Loading your account ...": "आपका खाता खुल रहा है ...",
+    "Couldn't load your account just now. Please try again in a little while.": "अभी आपका खाता नहीं खुल पाया। थोड़ी देर बाद फिर कोशिश करें।",
+    "Your account": "आपका खाता", "Opening": "प्रारंभिक शेष", "Closing": "अंतिम शेष",
+    "Download statement (PDF)": "खाता विवरण डाउनलोड करें (PDF)", "Pending bills": "बकाया बिल", "Bill": "बिल",
+    "Entries": "लेन-देन", "Closing balance": "अंतिम शेष", "Opening balance": "प्रारंभिक शेष", "Bal": "शेष",
+    "No entries in this period.": "इस अवधि में कोई लेन-देन नहीं।", "Financial year": "वित्तीय वर्ष",
+    "Receipts and bills by email": "रसीदें और बिल ईमेल पर", "Get receipts and bills by email": "रसीदें और बिल ईमेल पर पाएँ",
+    "Change": "बदलें", "Stop emails": "ईमेल बंद करें", "Save": "सेव करें", "Email address": "ईमेल पता",
+    "Saved. Thank you!": "सेव हो गया। धन्यवाद!", "Stop getting receipts and bills by email?": "रसीदें और बिल ईमेल पर पाना बंद करें?",
+    "Please enter a full email address, like name@gmail.com.": "पूरा ईमेल पता लिखें, जैसे name@gmail.com",
+    "Couldn't save. Please try again.": "सेव नहीं हो पाया। फिर कोशिश करें।",
+    "We already have an email address for you. To use a different one, enter it here.": "आपका एक ईमेल पता हमारे पास पहले से है। कोई दूसरा पता इस्तेमाल करना हो तो यहाँ लिखें।",
+  };
+  const T = (k) => lang === "hi" ? (HI[k] || k) : k;
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const fdate = (d) => { if (!d) return ""; const [y, m, dd] = d.split("-"); return `${+dd} ${MON[+m - 1]} ${y}`; };
+  const MON_HI = ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"];
+  const fdate = (d) => { if (!d) return ""; const [y, m, dd] = d.split("-"); return `${+dd} ${(lang === "hi" ? MON_HI : MON)[+m - 1]} ${y}`; };
+  // voucher types word for word ("GST Sales" → "GST बिक्री"); names stay as in the books
+  const VT = [["Credit Note", "क्रेडिट नोट"], ["Debit Note", "डेबिट नोट"], ["Sales Order", "बिक्री ऑर्डर"], ["Purchase Order", "खरीद ऑर्डर"],
+    ["Sales", "बिक्री"], ["Sale", "बिक्री"], ["Purchase", "खरीद"], ["Receipt", "प्राप्ति"], ["Payment", "भुगतान"], ["Journal", "जर्नल"],
+    ["Contra", "कॉन्ट्रा"], ["Delivery Note", "डिलीवरी नोट"], ["Receipt Note", "माल प्राप्ति"], ["Tax Invoice", "कर बीजक"], ["Invoice", "बीजक"]];
+  const vt = (v) => lang === "hi" ? VT.reduce((s, [en, hi]) => s.replace(new RegExp("\\b" + en + "\\b", "g"), hi), String(v || "")) : v;
   const rs = (n) => "₹" + nf.format(Math.abs(n || 0));
   // the books are the company's: a debit balance is what this party owes the company
-  const drcr = (n) => n > 0.004 ? `${rs(n)} Dr` : n < -0.004 ? `<span class="cr">${rs(n)} Cr</span>` : rs(0);
-  const stamp = (t) => new Date(t * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }).replace(/\b(am|pm)\b/i, (m) => m.toLowerCase());
+  const drcr = (n) => n > 0.004 ? `${rs(n)} ${lang === "hi" ? "नामे" : "Dr"}` : n < -0.004 ? `<span class="cr">${rs(n)} ${lang === "hi" ? "जमा" : "Cr"}</span>` : rs(0);
+  const stamp = (t) => new Date(t * 1000).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }).replace(/\b(am|pm)\b/i, (m) => m.toLowerCase());
   const fyOf = (d) => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return m >= 4 ? y : y - 1; };
 
   let period = null;
@@ -91,7 +123,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 1
       if (!r.ok) throw new Error(r.status);
       d = await r.json();
     } catch (e) {
-      app.innerHTML = '<div class="err">Couldn\'t load your account just now. Please try again in a little while.</div>';
+      app.innerHTML = `<div class="err">${h(T("Couldn't load your account just now. Please try again in a little while."))}</div>`;
       return;
     }
     render(d);
@@ -102,42 +134,43 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 1
   function mailCard(d) {
     const E = d.email || {};
     if (!E.ready) return "";
-    const form = (ph) => `<form id="mf" novalidate><label class="sr" for="me" style="position:absolute;left:-9999px">Email address</label>
+    const form = (ph) => `<form id="mf" novalidate><label class="sr" for="me" style="position:absolute;left:-9999px">${T("Email address")}</label>
       <input id="me" type="email" inputmode="email" autocomplete="email" required placeholder="${ph}" maxlength="120">
-      <button class="btn primary" type="submit">Save</button></form><div class="msg" id="mm" role="status"></div>`;
-    if (E.masked && !editMail) return `<section class="card mail"><h2>Receipts and bills by email</h2>
-      <p>We email your receipts and bills to <b>${h(E.masked)}</b>.</p>
-      <button class="linkbtn" id="mchg" type="button">Change</button> · <button class="linkbtn" id="mstop" type="button">Stop emails</button>
+      <button class="btn primary" type="submit">${T("Save")}</button></form><div class="msg" id="mm" role="status"></div>`;
+    if (E.masked && !editMail) return `<section class="card mail"><h2>${T("Receipts and bills by email")}</h2>
+      <p>${lang === "hi" ? `आपकी रसीदें और बिल <b>${h(E.masked)}</b> पर ईमेल किए जाते हैं।` : `We email your receipts and bills to <b>${h(E.masked)}</b>.`}</p>
+      <button class="linkbtn" id="mchg" type="button">${T("Change")}</button> · <button class="linkbtn" id="mstop" type="button">${T("Stop emails")}</button>
       <div class="msg" id="mm" role="status"></div></section>`;
-    return `<section class="card mail"><h2>Get receipts and bills by email</h2>
-      <p>${E.tally && !editMail ? "We already have an email address for you. To use a different one, enter it here." : `Enter your email and ${h(d.company)} will email you a receipt each time you pay, and your bills.`}</p>${form("you@example.com")}</section>`;
+    return `<section class="card mail"><h2>${T("Get receipts and bills by email")}</h2>
+      <p>${E.tally && !editMail ? T("We already have an email address for you. To use a different one, enter it here.") : lang === "hi" ? `अपना ईमेल लिखें। ${h(d.company)} हर भुगतान पर आपको रसीद और आपके बिल ईमेल करेगा।` : `Enter your email and ${h(d.company)} will email you a receipt each time you pay, and your bills.`}</p>${form("you@example.com")}</section>`;
   }
   function wireMail(d) {
     const post = async (email) => {
       const r = await fetch(base + "/email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Couldn't save. Please try again.");
+      if (!r.ok) throw new Error(lang === "hi" ? T("Couldn't save. Please try again.") : (j.error || "Couldn't save. Please try again."));
       return j;
     };
     const f = document.getElementById("mf"), mm = document.getElementById("mm");
     if (f) f.onsubmit = async (ev) => {
       ev.preventDefault();
       const v = document.getElementById("me").value.trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { mm.textContent = "Please enter a full email address, like name@gmail.com."; return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { mm.textContent = T("Please enter a full email address, like name@gmail.com."); return; }
       f.querySelector("button").disabled = true;
-      try { const j = await post(v); d.email.masked = j.masked; editMail = false; render(d); document.getElementById("mm").textContent = "Saved. Thank you!"; }
+      try { const j = await post(v); d.email.masked = j.masked; editMail = false; render(d); document.getElementById("mm").textContent = T("Saved. Thank you!"); }
       catch (e) { mm.textContent = e.message; f.querySelector("button").disabled = false; }
     };
     const chg = document.getElementById("mchg"), stop = document.getElementById("mstop");
     if (chg) chg.onclick = () => { editMail = true; render(d); document.getElementById("me").focus(); };
     if (stop) stop.onclick = async () => {
-      if (!confirm("Stop getting receipts and bills by email?")) return;
+      if (!confirm(T("Stop getting receipts and bills by email?"))) return;
       try { await post(""); d.email.masked = ""; d.email.tally = false; render(d); } catch (e) { mm.textContent = e.message; }
     };
   }
 
   function render(d) {
     document.title = `${d.party} - ${d.company}`;
+    document.documentElement.lang = lang;
     const C = d.company_info || {};
     const coMeta = [(C.address || []).join(", "), C.gstin ? "GSTIN " + C.gstin : "", C.phone || "", C.email || ""].filter(Boolean).join(" · ");
     const cl = d.closing || 0;
@@ -145,49 +178,60 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 1
     const dataDay = d.synced ? new Date(d.synced * 1000 + 19800000).toISOString().slice(0, 10) : today;   // that day, in India
     const asOf = d.to > dataDay ? dataDay : d.to;      // the year isn't over yet: the balance is as on the day of the figures
     const balTxt = cl > 0.5 ? `${rs(cl)}` : cl < -0.5 ? `${rs(cl)}` : "₹0.00";
-    const balNote = cl > 0.5 ? `due from you as on ${fdate(asOf)}` : cl < -0.5 ? `in your favour as on ${fdate(asOf)}` : `nothing due as on ${fdate(asOf)}`;
+    const balNote = lang === "hi"
+      ? (cl > 0.5 ? `${fdate(asOf)} तक आपकी ओर बकाया` : cl < -0.5 ? `${fdate(asOf)} तक आपके पक्ष में` : `${fdate(asOf)} तक कुछ बकाया नहीं`)
+      : (cl > 0.5 ? `due from you as on ${fdate(asOf)}` : cl < -0.5 ? `in your favour as on ${fdate(asOf)}` : `nothing due as on ${fdate(asOf)}`);
     // financial years the books cover, newest first
     const fys = [];
     for (let y = fyOf(d.last || d.to); y >= fyOf(d.first || d.from) && fys.length < 8; y--) fys.push(y);
     const curFy = fyOf(d.from);
-    const pdfQs = `?from=${d.from}&to=${d.to}`;
+    const pdfQs = `?from=${d.from}&to=${d.to}${lang === "hi" ? "&lang=hi" : ""}`;
     const bills = d.bills || [];
     const entries = (d.entries || []).slice().reverse();
     app.innerHTML = `
+      <div class="langsw" role="group" aria-label="Language / भाषा"><button type="button" data-lang="en" aria-pressed="${lang === "en"}">English</button><button type="button" data-lang="hi" aria-pressed="${lang === "hi"}" lang="hi">हिन्दी</button></div>
       <header class="co"><h1>${h(d.company)}</h1>${coMeta ? `<div class="meta">${h(coMeta)}</div>` : ""}</header>
       ${d.synced ? `<div class="asof" role="note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-        <div><div>Figures as on <b>${stamp(d.synced)}</b></div><div class="sub">Taken from ${h(d.company)}'s books at that time. Anything entered after it will show at the next update.</div></div></div>` : ""}
+        <div>${lang === "hi" ? `<div><b>${stamp(d.synced)}</b> तक के आँकड़े</div><div class="sub">उस समय ${h(d.company)} के खातों से लिए गए। इसके बाद की एंट्री अगले अपडेट में दिखेंगी।</div>`
+          : `<div>Figures as on <b>${stamp(d.synced)}</b></div><div class="sub">Taken from ${h(d.company)}'s books at that time. Anything entered after it will show at the next update.</div>`}</div></div>` : ""}
       <section class="card">
-        <div class="who">Your account</div>
+        <div class="who">${T("Your account")}</div>
         <div class="party">${h(d.party)}</div>
         <div class="bal ${cl > 0.5 ? "due" : cl < -0.5 ? "ok" : ""}">${balTxt}</div>
         <div class="balnote">${balNote}</div>
         <div class="row2">
-          <div><div class="label">Opening, ${fdate(d.from)}</div>${drcr(d.opening)}</div>
-          <div><div class="label">Closing, ${fdate(asOf)}</div>${drcr(d.closing)}</div>
+          <div><div class="label">${T("Opening")}, ${fdate(d.from)}</div>${drcr(d.opening)}</div>
+          <div><div class="label">${T("Closing")}, ${fdate(asOf)}</div>${drcr(d.closing)}</div>
         </div>
       </section>
-      ${d.upi && cl > 0.5 ? `<a class="btn primary" style="display:flex;justify-content:center;font-size:17px;padding:13px;margin-bottom:14px" href="${base}/pay">Pay ${rs(cl)} with UPI</a>` : ""}
+      ${d.upi && cl > 0.5 ? `<a class="btn primary" style="display:flex;justify-content:center;font-size:17px;padding:13px;margin-bottom:14px" href="${base}/pay">${lang === "hi" ? `UPI से ${rs(cl)} भुगतान करें` : `Pay ${rs(cl)} with UPI`}</a>` : ""}
       ${mailCard(d)}
       <div class="controls">
-        <select id="fy" aria-label="Financial year">${fys.map((y) => `<option value="${y}" ${y === curFy ? "selected" : ""}>April ${y} to March ${y + 1}</option>`).join("")}</select>
-        <a class="btn primary" href="${base}/ledger.pdf${pdfQs}" target="_blank" rel="noopener">Download statement (PDF)</a>
+        <select id="fy" aria-label="${T("Financial year")}">${fys.map((y) => `<option value="${y}" ${y === curFy ? "selected" : ""}>${lang === "hi" ? `अप्रैल ${y} से मार्च ${y + 1}` : `April ${y} to March ${y + 1}`}</option>`).join("")}</select>
+        <a class="btn primary" href="${base}/ledger.pdf${pdfQs}" target="_blank" rel="noopener">${T("Download statement (PDF)")}</a>
       </div>
-      ${bills.length ? `<h2>Pending bills</h2><div class="list">${bills.map((b) => `<div class="item">
-          <div class="t">${h(b.ref || "Bill")}</div><div class="a">${drcr(b.amount)}</div>
-          <div class="m">${b.date ? fdate(b.date) : ""}${b.due ? `, due ${fdate(b.due)}` : ""}</div>
-          <div class="b">${b.overdue > 0 ? `<span class="od">${b.overdue} days overdue</span>` : ""}</div></div>`).join("")}</div>` : ""}
-      <h2>Entries</h2>
+      ${bills.length ? `<h2>${T("Pending bills")}</h2><div class="list">${bills.map((b) => `<div class="item">
+          <div class="t">${h(b.ref || T("Bill"))}</div><div class="a">${drcr(b.amount)}</div>
+          <div class="m">${b.date ? fdate(b.date) : ""}${b.due ? (lang === "hi" ? `, देय ${fdate(b.due)}` : `, due ${fdate(b.due)}`) : ""}</div>
+          <div class="b">${b.overdue > 0 ? `<span class="od">${lang === "hi" ? `${b.overdue} दिन देर` : `${b.overdue} days overdue`}</span>` : ""}</div></div>`).join("")}</div>` : ""}
+      <h2>${T("Entries")}</h2>
       <div class="list">
-        <div class="carry"><span>Closing balance</span><span>${drcr(d.closing)}</span></div>
+        <div class="carry"><span>${T("Closing balance")}</span><span>${drcr(d.closing)}</span></div>
         ${entries.map((e) => `<a class="item" href="${base}/v/${e.id}.pdf" target="_blank" rel="noopener">
-            <div class="t">${h(e.vtype)} ${h(e.number)}</div><div class="a">${drcr(e.amount)}</div>
-            <div class="m">${fdate(e.date)}${e.against ? ` · ${h(e.against)}` : ""}</div><div class="b">Bal ${drcr(e.balance)}</div></a>`).join("")
-          || '<div class="empty">No entries in this period.</div>'}
-        <div class="carry"><span>Opening balance</span><span>${drcr(d.opening)}</span></div>
+            <div class="t">${h(vt(e.vtype))} ${h(e.number)}</div><div class="a">${drcr(e.amount)}</div>
+            <div class="m">${fdate(e.date)}${e.against ? ` · ${h(e.against)}` : ""}</div><div class="b">${T("Bal")} ${drcr(e.balance)}</div></a>`).join("")
+          || `<div class="empty">${T("No entries in this period.")}</div>`}
+        <div class="carry"><span>${T("Opening balance")}</span><span>${drcr(d.opening)}</span></div>
       </div>
-      <footer>Tap an entry to open its bill or voucher. Figures as in ${h(d.company)}'s books${d.synced ? ` on ${stamp(d.synced)}` : ""}.</footer>`;
+      <footer>${lang === "hi" ? `किसी एंट्री पर टैप करके उसका बिल या वाउचर खोलें। आँकड़े ${h(d.company)} के खातों के अनुसार${d.synced ? `, ${stamp(d.synced)} तक` : ""}।`
+        : `Tap an entry to open its bill or voucher. Figures as in ${h(d.company)}'s books${d.synced ? ` on ${stamp(d.synced)}` : ""}.`}</footer>`;
     wireMail(d);
+    app.querySelectorAll("[data-lang]").forEach((b) => b.onclick = () => {
+      lang = b.dataset.lang;
+      try { localStorage.setItem("bahi.lang", lang); } catch (e) {}
+      render(d);
+      app.querySelector(`[data-lang="${lang}"]`).focus();
+    });
     document.getElementById("fy").onchange = (ev) => {
       const y = +ev.target.value;
       period = [`${y}-04-01`, `${y + 1}-03-31`];

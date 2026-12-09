@@ -553,6 +553,7 @@ Every party can have a private link to their own account: their ledger (any fina
 - **Stop links:** Settings, Customer links. Tap **Stop** next to one link, or stop many at once: show **All**, **Never opened** or **Not opened 3+ months**, search if you like, tick **Select all** (or tick the ones you want) and tap **Stop selected**. Stopped links stop working at once and are deleted; a party gets a new one the next time you share something with them (or send month-end statements).
 - **Switch them all off:** the **Customer links** switch at the top. While it's off, no links are made or sent (messages and statements go without them) and links already given out don't open. Switch it on again and those links work again.
 - Links are kept in `links.json` in the Bahi data folder, so they keep working after a full sync or a restored backup.
+- **Hindi:** customers tap **हिन्दी** at the top of their page to see it in Hindi: labels, dates, Dr/Cr as नामे/जमा and voucher types such as बिक्री and प्राप्ति. Names stay as in Tally. The statement PDF then comes in Hindi too, and the page remembers the choice on their phone. To send a link that opens in Hindi, add `?lang=hi` to the end of it. Bills and vouchers opened from the page stay as printed by Tally.
 
 ## UPI payment requests
 

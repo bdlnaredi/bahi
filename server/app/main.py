@@ -64,7 +64,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.5"
+APP_VERSION = "5.0.6"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -558,7 +558,8 @@ class Handler(BaseHTTPRequestHandler):
             d = store.ledger(cid, party, f, t)
             if not d:
                 return self.send_json({"error": "not found"}, 404)
-            return self.send_pdf(pdf.ledger_pdf(d), f"{party} statement")
+            hi = q.get("lang") == "hi"
+            return self.send_pdf(pdf.ledger_pdf(d, "hi" if hi else "en"), f"{party} statement")
         mv = re.match(r"^/v/(\d+)\.pdf$", rest)
         if mv:
             d = _with_upi(store.voucher(cid, int(mv.group(1))))
