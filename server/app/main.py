@@ -43,6 +43,7 @@ import lkreports
 import brand
 import wabot
 import crm
+import emailer
 import greetings
 import bizpage
 import interest
@@ -63,7 +64,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.4"
+APP_VERSION = "5.0.5"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -448,6 +449,8 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception as e:
                         print("activity log:", e, flush=True)
                 return r
+            if re.match(r"^/p/[A-Za-z0-9_-]{8,64}/email$", path) and method == "POST":
+                return self.party_email_post(path)
             if path.startswith("/p/") and method == "GET":
                 return self.party_page(path, q)
             if path in ("/about", "/about/", "/privacy", "/privacy-policy", "/data-deletion") and method == "GET":
@@ -482,6 +485,28 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": f"{type(e).__name__}: {e}{where} [server {APP_VERSION}]"}, 500)
 
     # ------------------------------------------------------------ customer links (no login: the link is the key)
+    _email_posts = {}
+
+    def party_email_post(self, path):
+        """A customer gives (or removes) the email their receipts and invoices go to, from their own link."""
+        tok = path.split("/")[2]
+        found = links.find(tok)
+        if not found or not self.same_origin():
+            time.sleep(0.8)
+            return self.send_json({"error": "This link isn't valid any more."}, 404)
+        now = time.time()
+        hits = [t for t in Handler._email_posts.get(tok, []) if now - t < 3600]
+        if len(hits) >= 6:
+            return self.send_json({"error": "Too many changes. Please try again later."}, 429)
+        Handler._email_posts[tok] = hits + [now]
+        cid, company, party = found
+        try:
+            data = json.loads(self.body(2048) or b"{}")
+            e = emailer.set_party_email(company, party, str(data.get("email") or "").strip(), "customer")
+        except ValueError as ex:
+            return self.send_json({"error": str(ex)}, 400)
+        return self.send_json({"ok": True, "masked": emailer.mask(e)})
+
     def party_page(self, path, q):
         m = re.match(r"^/p/([A-Za-z0-9_-]{8,64})(/.*)?$", path)
         found = links.find(m.group(1)) if m else None
@@ -506,6 +531,8 @@ class Handler(BaseHTTPRequestHandler):
             co = next((c for c in store.companies() if c["id"] == cid), {})
             return self.send_json({
                 "company": company, "party": party, "upi": bool(upi.get(company)),
+                "email": (lambda e: {"masked": emailer.mask(e[0][0]) if e[0] and e[1] == "link" else "",
+                                     "tally": bool(e[0]) and e[1] == "tally", "ready": emailer.ready()})(emailer.party_email(cid, company, party)),
                 "company_info": {k: ci.get(k) for k in ("address", "gstin", "state", "pincode", "email", "phone") if ci.get(k)},
                 "from": d["from"], "to": d["to"], "first": co.get("first_vch") or d["from"], "last": co.get("last_vch") or d["to"],
                 "synced": co.get("data_at") or co.get("last_sync"),
@@ -693,6 +720,7 @@ document.getElementById("a").addEventListener("change", function () {{
             finally:
                 shutil.rmtree(d, ignore_errors=True)
             threading.Thread(target=notify.alert_new_receipts, daemon=True).start()
+            threading.Thread(target=emailer.auto_send, daemon=True).start()
             threading.Thread(target=notify.alert_stock, daemon=True).start()
             threading.Thread(target=notify.alert_changes, daemon=True).start()
             return self.send_json(res)
@@ -1024,6 +1052,28 @@ document.getElementById("a").addEventListener("change", function () {{
                 except ValueError as e:
                     return self.send_json({"error": str(e) if str(e) != "too large" else "Pick a picture smaller than 8 MB."}, 400)
             return self.send_json(brand.info(co["name"]))
+        mp = re.match(r"^/api/c/(\d+)/email_voucher$", path)
+        if mp and method == "POST":
+            # send a receipt or invoice to its party by email now (staff who can see vouchers too)
+            cid = int(mp.group(1))
+            co = next((c for c in store.companies() if c["id"] == cid), None)
+            data = json.loads(self.body(4096) or b"{}")
+            vid = int(data.get("vid") or 0)
+            if not co or not (u["owner"] or self.allowed(cid, "voucher", {}, str(vid))):
+                return self.send_json({"error": "Not allowed."}, 403)
+            v = store.voucher(cid, vid)
+            if not v or v["voucher"].get("base") not in ("Sales", "Receipt"):
+                return self.send_json({"error": "Only receipts and sales invoices can be emailed."}, 400)
+            to = str(data.get("to") or "").strip()
+            try:
+                if to and data.get("save"):
+                    emailer.set_party_email(co["name"], v["voucher"]["party"], to, u.get("name") or "Owner")
+                origin = (self.headers.get("X-Forwarded-Proto") or "https") + "://" + (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "")
+                addrs, subj = emailer.voucher_mail(cid, vid, to or None, origin)
+                emailer._log(addrs, subj, True)
+                return self.send_json({"ok": True, "to": addrs})
+            except (ValueError, RuntimeError) as e:
+                return self.send_json({"error": str(e)}, 400)
         mp = re.match(r"^/api/c/(\d+)/crm$", path)
         if mp and method == "POST":
             cid = int(mp.group(1))
@@ -1105,6 +1155,24 @@ document.getElementById("a").addEventListener("change", function () {{
         # everything below the staff list is for the owner only, except the company screens
         if not u["owner"] and not path.startswith("/api/c/"):
             return self.send_json({"error": "Only the owner can do that."}, 403)
+        if path == "/api/email":                       # the account receipts and invoices are emailed from
+            if method == "POST":
+                try:
+                    return self.send_json(emailer.save(json.loads(self.body(8192) or b"{}")))
+                except (ValueError, TypeError) as e:
+                    return self.send_json({"error": str(e)}, 400)
+            return self.send_json(emailer.public())
+        if path == "/api/email/test" and method == "POST":
+            to = emailer.clean_list(json.loads(self.body(2048) or b"{}").get("to"))
+            if not to:
+                return self.send_json({"error": "Enter an email address to send the test to."}, 400)
+            try:
+                emailer.send(to, "Test email from Bahi", "This is a test from Bahi. Receipts and invoices will come from this address.")
+                emailer._log(to, "Test email from Bahi", True)
+                return self.send_json({"ok": True})
+            except RuntimeError as e:
+                emailer._log(to, "Test email from Bahi", False, str(e))
+                return self.send_json({"error": str(e)}, 400)
         if path == "/api/bizpage":                     # the public business page's details
             if method == "POST":
                 try:
@@ -1799,6 +1867,10 @@ document.getElementById("a").addEventListener("change", function () {{
             out = store.daybook(cid, f, t, q.get("type", ""), q.get("offset", 0), unquote(q.get("sub", "")))
         elif what == "voucher" and arg:
             out = store.voucher(cid, int(arg))
+            if out and out["voucher"].get("base") in ("Sales", "Receipt") and out["voucher"].get("party"):
+                co_name = next((c["name"] for c in store.companies() if c["id"] == cid), "")
+                em, src = emailer.party_email(cid, co_name, out["voucher"]["party"])
+                out["email"] = {"to": em, "from": src, "ready": emailer.ready()}
             if out and users.can(u, "accounts"):
                 try:
                     out["gst_need"] = gstr.voucher_need(cid, int(arg))

@@ -55,6 +55,13 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 1
 .asof svg { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
 .asof b { color: var(--ink); }
 .asof .sub { font-size: 12.5px; color: var(--ink-3); margin-top: 1px; }
+.mail h2 { margin-bottom: 4px; }
+.mail p { margin: 0 0 10px; color: var(--ink-2); font-size: 14px; }
+.mail form { display: flex; gap: 8px; flex-wrap: wrap; }
+.mail input { flex: 1 1 200px; min-width: 0; font: inherit; font-size: 16px; padding: 9px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); }
+.mail input:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mail .msg { font-size: 13px; margin-top: 6px; min-height: 1em; }
+.linkbtn { background: none; border: 0; color: var(--accent); font: inherit; font-size: 14px; padding: 4px 0; cursor: pointer; text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -90,6 +97,45 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 1
     render(d);
   }
 
+  /* receipts and invoices by email: the customer gives the address here */
+  let editMail = false;
+  function mailCard(d) {
+    const E = d.email || {};
+    if (!E.ready) return "";
+    const form = (ph) => `<form id="mf" novalidate><label class="sr" for="me" style="position:absolute;left:-9999px">Email address</label>
+      <input id="me" type="email" inputmode="email" autocomplete="email" required placeholder="${ph}" maxlength="120">
+      <button class="btn primary" type="submit">Save</button></form><div class="msg" id="mm" role="status"></div>`;
+    if (E.masked && !editMail) return `<section class="card mail"><h2>Receipts and bills by email</h2>
+      <p>We email your receipts and bills to <b>${h(E.masked)}</b>.</p>
+      <button class="linkbtn" id="mchg" type="button">Change</button> · <button class="linkbtn" id="mstop" type="button">Stop emails</button>
+      <div class="msg" id="mm" role="status"></div></section>`;
+    return `<section class="card mail"><h2>Get receipts and bills by email</h2>
+      <p>${E.tally && !editMail ? "We already have an email address for you. To use a different one, enter it here." : `Enter your email and ${h(d.company)} will email you a receipt each time you pay, and your bills.`}</p>${form("you@example.com")}</section>`;
+  }
+  function wireMail(d) {
+    const post = async (email) => {
+      const r = await fetch(base + "/email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Couldn't save. Please try again.");
+      return j;
+    };
+    const f = document.getElementById("mf"), mm = document.getElementById("mm");
+    if (f) f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const v = document.getElementById("me").value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { mm.textContent = "Please enter a full email address, like name@gmail.com."; return; }
+      f.querySelector("button").disabled = true;
+      try { const j = await post(v); d.email.masked = j.masked; editMail = false; render(d); document.getElementById("mm").textContent = "Saved. Thank you!"; }
+      catch (e) { mm.textContent = e.message; f.querySelector("button").disabled = false; }
+    };
+    const chg = document.getElementById("mchg"), stop = document.getElementById("mstop");
+    if (chg) chg.onclick = () => { editMail = true; render(d); document.getElementById("me").focus(); };
+    if (stop) stop.onclick = async () => {
+      if (!confirm("Stop getting receipts and bills by email?")) return;
+      try { await post(""); d.email.masked = ""; d.email.tally = false; render(d); } catch (e) { mm.textContent = e.message; }
+    };
+  }
+
   function render(d) {
     document.title = `${d.party} - ${d.company}`;
     const C = d.company_info || {};
@@ -122,6 +168,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 1
         </div>
       </section>
       ${d.upi && cl > 0.5 ? `<a class="btn primary" style="display:flex;justify-content:center;font-size:17px;padding:13px;margin-bottom:14px" href="${base}/pay">Pay ${rs(cl)} with UPI</a>` : ""}
+      ${mailCard(d)}
       <div class="controls">
         <select id="fy" aria-label="Financial year">${fys.map((y) => `<option value="${y}" ${y === curFy ? "selected" : ""}>April ${y} to March ${y + 1}</option>`).join("")}</select>
         <a class="btn primary" href="${base}/ledger.pdf${pdfQs}" target="_blank" rel="noopener">Download statement (PDF)</a>
@@ -140,6 +187,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; margin-top: 1
         <div class="carry"><span>Opening balance</span><span>${drcr(d.opening)}</span></div>
       </div>
       <footer>Tap an entry to open its bill or voucher. Figures as in ${h(d.company)}'s books${d.synced ? ` on ${stamp(d.synced)}` : ""}.</footer>`;
+    wireMail(d);
     document.getElementById("fy").onchange = (ev) => {
       const y = +ev.target.value;
       period = [`${y}-04-01`, `${y + 1}-03-31`];

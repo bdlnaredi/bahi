@@ -2,6 +2,16 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.5 (9 December 2026)
+
+- **Receipts and invoices by email** (Settings → Email receipts and invoices):
+  - **Automatic emails:** when a payment or a sales invoice reaches Bahi, the party gets an email with its PDF, the amount and their balance.
+  - **Sending account:** Gmail (with an app password), Outlook, Zoho, Yahoo or any SMTP service, with a test send.
+  - **Separate switches** for receipts and invoices. Only vouchers from the day you switch one on are sent, and each goes once.
+  - **Email button** on receipts and sales invoices, to send one by hand.
+  - **Recent emails** shows what went out and why anything failed.
+- **Customer links ask for an email:** customers can add, change or stop the address their receipts and bills go to. Without one, the email in their Tally ledger is used.
+
 ## 5.0.4 (9 December 2026)
 
 - **Ledgers open on the full statement:** a ledger now opens on the whole financial year, not on the month of its last entry. That month often held just one voucher, so the ledger looked like a single voucher. A party with nothing this year opens on all dates. *Month of last entry* and the other periods are still in the period list.

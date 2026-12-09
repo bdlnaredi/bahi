@@ -131,7 +131,7 @@ def privacy():
 Business number, and how we use it. We run our own business software (called Bahi) on a server we control. It answers
 requests on WhatsApp, for example sending you your account statement when you ask for it.</p>
 <h2>What we keep</h2><ul>
-<li><b>Your account with us:</b> your name, address, phone number, GSTIN, and the bills, payments and balances in our
+<li><b>Your account with us:</b> your name, address, phone number, email address, GSTIN, and the bills, payments and balances in our
 accounts. We need these to run our business and keep our books.</li>
 <li><b>WhatsApp:</b> your WhatsApp phone number and profile name, the messages you send us (text, photos, files and voice
 notes), our replies, and whether a message was delivered and read.</li>
@@ -139,6 +139,7 @@ notes), our replies, and whether a message was delivered and read.</li>
 <h2>How we use it</h2><ul>
 <li>To reply to your messages and serve you as a customer or supplier.</li>
 <li>To send you what you ask for, like your statement, balance and pending bills.</li>
+<li>To email you a receipt when you pay and your invoices, if you gave us your email address (you can change or stop this on your account link).</li>
 <li>To remind you about payments due, and to send greetings on festivals.</li></ul>
 <p>We do <b>not</b> sell your information, use it for advertising, or share it with anyone else except:</p><ul>
 <li><b>Meta (WhatsApp)</b>, which carries the messages between us. It handles them under

@@ -291,6 +291,16 @@ The webhook address has to open from the internet over https. If Bahi is behind 
 
 Staff need **CRM** (follow-ups, enquiries, notes, timeline) and/or **WhatsApp inbox** in their permissions. Staff can delete only the notes and follow-ups they wrote.
 
+## Receipts and invoices by email
+
+**Settings → Email receipts and invoices.** Bahi emails each party a receipt when their payment reaches Bahi, and each sales invoice, with its PDF, the amount and their balance (plus their customer link).
+
+- **Set up the account it sends from:** pick **Gmail** (or Outlook, Zoho, Yahoo, or Other with your mail service's SMTP details). Enter the address, then the password. For Gmail this must be an **app password**: in your Google Account turn on 2-Step Verification, open Security → App passwords, make one called Bahi and paste its 16 letters. Save, then **Send test**.
+- **Switch on Email receipts and/or Email sales invoices.** Only receipts and invoices dated from the day you switch each on are emailed, never old ones. Each goes once; cancelled vouchers are skipped.
+- **The address:** the one the customer gave on their **customer link** (a box there asks for it, and they can change it or stop emails), or else the email in their Tally ledger. A customer who taps *Stop emails* gets none, even if Tally has an address.
+- **Send one by hand:** open a receipt or sales invoice and tap **Email**. With no address yet, Bahi asks for one and keeps it for that party.
+- **Recent emails** in the same settings shows what went out and anything that failed (with the reason). A failed one is tried at three syncs, then left for you to send by hand.
+
 ## Business web page, privacy policy and data deletion
 
 **Settings → Business web page.** Three public pages anyone can open without logging in:

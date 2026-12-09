@@ -62,6 +62,7 @@ To reach Bahi away from home, use Cloudflare Tunnel or Tailscale. The **[install
   - Ledger Account.
 - **Your logo and signature** on the PDFs (invoices, quotations, vouchers, statements, price lists); a photo of a signature on white paper prints as ink only.
 - **WhatsApp statement bot:** customers send "statement" to your WhatsApp number and get their ledger PDF and dues back automatically (Meta's Cloud API, replies only, no provider).
+- **Receipts and invoices by email:** each payment and sales invoice emailed to the party with its PDF; customers give or change their email on their customer link.
 - **Business web page:** a public home page for your business, plus a privacy policy and a data deletion page (what Meta asks for), with no login needed.
 - **CRM:** follow-ups for you and your staff, enquiries (leads) from first call to a new party in Tally, a timeline on every party's ledger (bills, payments, notes, calls, WhatsApp), and a WhatsApp inbox to read and reply to customers from Bahi, and festival greetings (a card with your logo, and a message to each customer in one tap).
 - **Customer links:** each party gets a private page with their balance, pending bills, statement and invoices. The link is added whenever you share with them.

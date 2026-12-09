@@ -339,6 +339,7 @@ const ICON = {
   call: '<svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
   wa: '<svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z M9 9.5c.5 2 2.5 4 5 5l1.2-1.2 1.8.9-.4 1.6c-3.5.2-8-4.3-8-7.8L10.2 7l.9 1.8z"/></svg>',
   share: '<svg viewBox="0 0 24 24"><path d="M12 3v12 M7 8l5-5 5 5 M5 14v6h14v-6"/></svg>',
+  mail: '<svg viewBox="0 0 24 24"><path d="M3 6h18v12H3z M3 7l9 6 9-6"/></svg>',
   print: '<svg viewBox="0 0 24 24"><path d="M7 9V3h10v6 M7 17H4v-7h16v7h-3 M7 14h10v7H7z"/></svg>',
   view: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14 M5 12h14"/></svg>',
@@ -2864,6 +2865,7 @@ async function vVoucher(id) {
         <button class="btn" id="vprint">${ICON.print}Print</button>
         <a class="btn" href="/api/c/${S.cid}/voucher_pdf/${id}" target="_blank" rel="noopener">${ICON.view}View PDF</a>
         ${V.party ? `<a class="btn" href="#/ledger/${enc(V.party)}">Party ledger</a>` : ""}
+        ${d.email && d.email.ready && !V.status ? `<button class="btn" id="vmail">${ICON.mail}Email</button>` : ""}
         ${V.base === "Receipt" && V.party ? `<a class="btn wa" href="https://wa.me/${digits(P?.mobile || P?.phone)}?text=${enc(`Dear ${V.party}, we have received your payment of ${rupees(Math.abs(V.amount))} on ${fdate(V.date)} (receipt no. ${V.number}). Thank you!\n${S.companies.find((c) => c.id === S.cid)?.name || ""}`)}" target="_blank" rel="noopener">${ICON.wa}Say thank you</a>` : ""}</div>
     </section>
     ${d.items.length ? `<section class="page"><div class="block-title"><span>Items</span><span>Amount</span></div>
@@ -2889,6 +2891,24 @@ async function vVoucher(id) {
     ${!V.balanced ? '<p class="note warn">This voucher\'s debits and credits did not match when it was synced.</p>' : ""}`;
   $("#vpdf").onclick = () => sharePdf(`/api/c/${S.cid}/voucher_pdf/${id}`, `${V.vtype} ${V.number}`, V.party, V.base === "Sales");
   $("#vprint").onclick = () => printPdf(`/api/c/${S.cid}/voucher_pdf/${id}`, `${V.vtype} ${V.number}`);
+  const vm = $("#vmail");
+  if (vm) vm.onclick = async () => {
+    // to the party's address (from their customer link or Tally); without one, ask and keep it for next time
+    let to = "", save = false;
+    const have = d.email.to || [];
+    if (!have.length) {
+      to = (prompt(`Email address for ${V.party}? It's kept for their next receipts and invoices.`) || "").trim();
+      if (!to) return;
+      save = true;
+    } else if (!confirm(`Email this ${V.base === "Sales" ? "invoice" : "receipt"} to ${have.join(", ")}?`)) return;
+    vm.disabled = true;
+    try {
+      const r = await api(cpath("email_voucher"), { method: "POST", body: JSON.stringify({ vid: id, to, save }) });
+      toast(`Emailed to ${r.to.join(", ")}.`);
+      if (save) d.email.to = r.to;
+    } catch (e) { toast(e.message); }
+    vm.disabled = false;
+  };
 }
 
 async function vSales(kind) {
@@ -3291,6 +3311,52 @@ async function wabotSection() {
   if (on) on.onchange = async () => { try { await post("/api/wabot", { on: on.checked }); toast(on.checked ? "The bot answers now." : "The bot is off."); wabotSection().catch(fail); } catch (err) { on.checked = !on.checked; toast(err.message); } };
 }
 
+/* receipts and invoices by email: the account they're sent from */
+async function emailSection() {
+  const el = $("#emsec"); if (!el) return;
+  const d = await api("/api/email");
+  const post = (b) => api("/api/email", { method: "POST", body: JSON.stringify(b) });
+  const tick = (on, id, title, sub) => `<div class="intoggle" style="padding:12px 14px;border-bottom:1px solid var(--lk-line)"><div><b>${title}</b><div class="meta">${sub}</div></div>
+    <label class="switch"><input type="checkbox" id="${id}" ${on ? "checked" : ""} ${d.ready ? "" : "disabled"} aria-label="${title}"><span></span></label></div>`;
+  const when = (t) => new Date(t * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  el.innerHTML = `<div class="block-title"><span>Email receipts and invoices</span><span>${d.ready ? (d.receipts || d.invoices ? "On" : "Ready") : "Not set up"}</span></div>
+    <div class="info">When a payment or a sales invoice reaches Bahi from Tally, the party gets an email with its PDF, the amount and their balance. The address is the one the customer gave on their customer link, or else the email in their Tally ledger. Customers can add, change or stop it on their link.${d.customers ? ` ${d.customers} customer${d.customers === 1 ? " has" : "s have"} given an address so far.` : ""}</div>
+    ${tick(d.receipts, "emrc", "Email receipts", d.receipts ? `Payments dated from ${fdate(d.since)} on` : "Each payment received, from the day you switch this on")}
+    ${tick(d.invoices, "eminv", "Email sales invoices", d.invoices ? `Invoices dated from ${fdate(d.inv_since)} on` : "Each sales invoice, from the day you switch this on")}
+    <form class="form" id="emf" autocomplete="off">
+      <label>Email service<select name="preset"><option value="">Choose…</option><option value="gmail" ${/gmail/.test(d.host) ? "selected" : ""}>Gmail</option><option value="outlook" ${/office365|outlook/.test(d.host) ? "selected" : ""}>Outlook / Microsoft 365</option><option value="zoho" ${/zoho/.test(d.host) ? "selected" : ""}>Zoho Mail</option><option value="yahoo" ${/yahoo/.test(d.host) ? "selected" : ""}>Yahoo</option><option value="other" ${d.host && !/gmail|office365|outlook|zoho|yahoo/.test(d.host) ? "selected" : ""}>Other (SMTP)</option></select></label>
+      <div id="emother" ${d.host && !/gmail|office365|outlook|zoho|yahoo/.test(d.host) ? "" : "hidden"}>
+        <div class="two"><label>SMTP server<input name="host" value="${h(d.host)}" placeholder="smtp.example.com"></label><label>Port<input name="port" inputmode="numeric" value="${d.port}"></label></div>
+        <label>Security<select name="security"><option value="ssl" ${d.security === "ssl" ? "selected" : ""}>SSL (port 465)</option><option value="starttls" ${d.security === "starttls" ? "selected" : ""}>STARTTLS (port 587)</option></select></label></div>
+      <label>Email address it sends from<input name="user" type="email" value="${h(d.user)}" placeholder="yourshop@gmail.com" autocomplete="off"></label>
+      <label>${/gmail/.test(d.host) || !d.host ? "App password" : "Password"}<input name="password" type="password" autocomplete="new-password" placeholder="${d.password_set ? "Saved (type to change)" : ""}"></label>
+      <p class="hint" style="margin:0">For Gmail: turn on 2-Step Verification in your Google Account, then open <b>Security → App passwords</b>, make one called Bahi and paste its 16 letters here. Your normal Gmail password won't work.</p>
+      <div class="two"><label>Name customers see<input name="from_name" maxlength="100" value="${h(d.from_name)}" placeholder="${h(bizName())}"></label><label>Replies go to (optional)<input name="reply_to" type="email" value="${h(d.reply_to)}"></label></div>
+      <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button></div>
+      <div class="msg" id="emmsg" role="status"></div></form>
+    ${d.ready ? `<form class="form" id="emt" style="padding-top:0"><div class="two"><label>Send a test to<input name="to" type="email" placeholder="you@example.com" required></label><span style="align-self:end"><button class="btn" type="submit">Send test</button></span></div><div class="msg" id="emtmsg" role="status"></div></form>` : ""}
+    ${d.log.length ? `<div class="block-title" style="padding-top:4px">Recent emails</div>${d.log.slice(0, 12).map((x) => `<div class="row"><div class="main"><div class="name">${h(x.subject)}</div><div class="meta">${h(x.to)} · ${when(x.at)}${x.ok ? "" : ` · <span class="od">not sent: ${h(x.err)}</span>`}</div></div><span class="${x.ok ? "in" : "od"}">${x.ok ? "Sent" : "Failed"}</span></div>`).join("")}` : ""}`;
+  const f = $("#emf");
+  f.preset.onchange = () => { $("#emother").hidden = f.preset.value !== "other"; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const b = { user: f.user.value.trim(), from_name: f.from_name.value, reply_to: f.reply_to.value.trim(), origin: location.origin };
+    if (f.preset.value && f.preset.value !== "other") b.preset = f.preset.value;
+    else if (f.preset.value === "other") Object.assign(b, { host: f.host.value.trim(), port: f.port.value, security: f.security.value });
+    if (f.password.value) b.password = f.password.value;
+    try { await post(b); toast("Saved."); emailSection().catch(fail); } catch (err) { $("#emmsg").textContent = err.message; }
+  };
+  const t = $("#emt");
+  if (t) t.onsubmit = async (e) => {
+    e.preventDefault(); $("#emtmsg").textContent = "Sending…";
+    try { await api("/api/email/test", { method: "POST", body: JSON.stringify({ to: t.to.value }) }); $("#emtmsg").textContent = "Sent. Check that inbox (and its spam folder)."; }
+    catch (err) { $("#emtmsg").textContent = err.message; }
+    emailSection().catch(() => {});
+  };
+  const sw = (id, key) => { const c = $("#" + id); if (c) c.onchange = async () => { try { await post({ [key]: c.checked, origin: location.origin }); toast(c.checked ? "On." : "Off."); } catch (err) { toast(err.message); } emailSection().catch(fail); }; };
+  sw("emrc", "receipts"); sw("eminv", "invoices");
+}
+
 /* the business's public web pages (no login): home page, privacy policy, data deletion */
 async function bizpageSection() {
   const el = $("#bpsec"); if (!el) return;
@@ -3496,6 +3562,7 @@ const SETTINGS = [
     ["interest", "Interest on overdue bills", "M19 5L5 19 M7 7h.01 M17 17h.01"],
     ["credit", "Credit warning", "M12 3l9 16H3z M12 10v4 M12 17h.01"],
     ["wabot", "WhatsApp statement bot", "M4 20l1.5-4.5A8 8 0 1 1 8.5 19z M9 10h6 M9 13h4"],
+    ["email", "Email receipts and invoices", "M3 6h18v12H3z M3 7l9 6 9-6"],
     ["telegram", "Telegram summary and alerts", "M21 4L3 11l6 2 2 6 3-4 5 4z M9 13l12-9"],
   ]],
   ["People and security", [
@@ -3584,6 +3651,7 @@ async function vSettings(part) {
     <section class="page" id="brsec"></section>
     <section class="page" id="wbsec"></section>
     <section class="page" id="bpsec"></section>
+    <section class="page" id="emsec"></section>
     <section class="page" id="lnsec"></section>
     <section class="page" id="stsec"></section>
     <section class="page" id="tbsec"></section>
@@ -3614,7 +3682,7 @@ async function vSettings(part) {
       ${c.paused && S.sync.mode !== "paused" ? '<p class="hint" style="padding:0 14px"><span class="od">Syncing is paused for this company.</span></p>' : ""}
       <p class="hint" style="padding:0 14px 14px">If the company is still open in Tally, the next sync copies it again from scratch.</p>
     </section>`).join("")}`;
-  const PART = { sync: "#syncsec", offline: "#offsec", android: "[data-sec=android]", language: "[data-sec=language]", telegram: "#tgsec", interest: "#intsec", credit: "#crsec", upi: "#upisec", brand: "#brsec", wabot: "#wbsec", bizpage: "#bpsec",
+  const PART = { sync: "#syncsec", offline: "#offsec", android: "[data-sec=android]", language: "[data-sec=language]", telegram: "#tgsec", interest: "#intsec", credit: "#crsec", upi: "#upisec", brand: "#brsec", wabot: "#wbsec", bizpage: "#bpsec", email: "#emsec",
     links: "#lnsec", staff: "#stsec", password: "[data-sec=password]", backups: "#tbsec, #bksec, #cbsec", companies: "[data-cid]" };
   const keep = PART[part] || "#syncsec";
   view.querySelectorAll(":scope > section.page").forEach((sec) => { sec.hidden = !sec.matches(keep); });
@@ -3684,6 +3752,7 @@ async function vSettings(part) {
   brandSection().catch(() => {});
   wabotSection().catch(() => {});
   bizpageSection().catch(() => {});
+  emailSection().catch(() => {});
   (async () => {
     const cr = await api("/api/credit").catch(() => null);
     if (!cr || !$("#crsec")) return;
