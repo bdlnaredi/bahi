@@ -1225,3 +1225,15 @@ fieldset.hol legend { font-weight: 700; padding: 0 6px; }
 .form .hol .hchk { display: flex; flex-direction: row; align-items: center; gap: 10px; }
 .form .hol .hchk input { width: 20px; height: 20px; margin: 0; flex: none; }
 .hrow .linkbtn { align-self: flex-start; text-align: left; }
+.gmode { max-width: 420px; margin: 0 auto 10px; }
+#gcard.drag { touch-action: none; }
+.gpctl { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.gpctl > label.btn { align-self: flex-start; }
+.gprow { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; border-top: 1px solid var(--lk-line); }
+.gpseg { display: flex; flex-wrap: wrap; gap: 6px; }
+.gpseg .chip { min-width: 44px; justify-content: center; }
+.gprange { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink-2); }
+.gprange input { flex: 1; accent-color: var(--lk-green); }
+.gprow textarea { width: 100%; font: inherit; border: 1px solid var(--rule); border-radius: 8px; padding: 10px; background: var(--paper); color: inherit; }
+.gprow .hchk { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.gprow .hchk input { width: 20px; height: 20px; accent-color: var(--lk-green); }

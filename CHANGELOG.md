@@ -2,6 +2,14 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.3 (9 December 2026)
+
+- **Greeting card on your own photo** (CRM → Greetings → **Your photo**): pick a photo and Bahi puts your logo and the festival message on it.
+  - **Place them:** drag the logo and the message on the card, or use the buttons (logo in any corner, top or bottom; message at the top, middle or bottom).
+  - **Change them:** the logo size and white background, the words, text size and colour, a dark band behind the words, and your business name.
+  - **Sizes:** square, post (4:5) or WhatsApp Status (9:16).
+  - **Sharing:** share or download it like the Bahi design. The photo stays on the phone.
+
 ## 5.0.2 (9 December 2026)
 
 - **Holidays on the business page** (Settings → Business web page → Holidays):

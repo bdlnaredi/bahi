@@ -94,7 +94,7 @@ const HI = {
   "Follow-ups and enquiries": "फ़ॉलो-अप और पूछताछ", "WhatsApp inbox": "WhatsApp इनबॉक्स", "WhatsApp Inbox": "WhatsApp इनबॉक्स", "CRM: Follow-ups and Enquiries": "CRM: फ़ॉलो-अप और पूछताछ",
   "Greetings": "शुभकामनाएँ", "Festival Greetings": "त्योहार की शुभकामनाएँ", "Share card": "कार्ड भेजें", "Download": "डाउनलोड", "Copy": "कॉपी",
   "Bought this year": "इस साल खरीदा", "All customers": "सभी ग्राहक", "Suppliers": "सप्लायर", "Festivals and dates": "त्योहार और तारीखें",
-  "Add your own occasion": "अपना अवसर जोड़ें", "Business web page": "बिज़नेस वेब पेज",
+  "Add your own occasion": "अपना अवसर जोड़ें", "Business web page": "बिज़नेस वेब पेज", "Bahi design": "Bahi डिज़ाइन", "Your photo": "आपकी फ़ोटो", "Pick a photo": "फ़ोटो चुनें", "Change photo": "फ़ोटो बदलें", "White background behind the logo": "लोगो के पीछे सफ़ेद पृष्ठभूमि", "Dark band behind the words": "शब्दों के पीछे गहरी पट्टी", "Business name under the message": "संदेश के नीचे बिज़नेस का नाम", "Text size": "अक्षर का आकार", "Holidays": "छुट्टियाँ", "Weekly off": "साप्ताहिक छुट्टी", "Every other week": "हर दूसरे हफ़्ते", "Every month": "हर महीने", "Moon days": "अमावस्या / पूर्णिमा", "Other days off": "अन्य छुट्टियाँ", "Next days off": "आने वाली छुट्टियाँ",
 };
 const HI_ATTR = { "Search items": "आइटम खोजें", "Find an item": "आइटम खोजें", "Search": "खोजें", "Search ledgers": "लेजर खोजें", "Search vouchers": "वाउचर खोजें" };
 

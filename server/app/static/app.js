@@ -4932,7 +4932,9 @@ async function crmGreet(head) {
     <div class="festrow" role="group" aria-label="Festival">${d.festivals.slice(0, 12).map((x) => `<button class="fest ${x.key === f.key ? "on" : ""}" data-fk="${x.key}" style="--fc:${x.color}"><span class="fe">${x.emoji}</span><b>${h(x.name)}</b><span>${fdate(x.date).replace(/ \d{4}$/, "")}</span></button>`).join("")}</div>
     <p class="subtitle" style="margin:4px 4px 10px">${f.emoji} <b>${h(f.name)}</b> (${h(f.hi)}) on ${new Date(f.date + "T00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}${days === 0 ? " · <b>today</b>" : days === 1 ? " · tomorrow" : days > 1 ? ` · in ${days} days` : " · yesterday"}</p>
     <section class="page" style="padding:12px 16px">
-      <div class="gcardwrap"><canvas id="gcard" width="1080" height="1080" aria-label="Greeting card"></canvas></div>
+      <div class="seg gmode" role="tablist" aria-label="Card"><button role="tab" data-gm="design" aria-selected="${S.gmode !== "photo"}">Bahi design</button><button role="tab" data-gm="photo" aria-selected="${S.gmode === "photo"}">Your photo</button></div>
+      <div class="gcardwrap"><canvas id="gcard" width="1080" height="1080" aria-label="Greeting card" class="${S.gmode === "photo" ? "drag" : ""}"></canvas></div>
+      <div id="gpbox"></div>
       <div class="actions" style="margin:10px 0 4px"><button class="btn primary" id="gshare">${ICON.share}Share card</button><button class="btn" id="gsave">Download</button></div>
       <p class="hint" style="margin:0">Post it on your WhatsApp Status, or send it to a broadcast list in the WhatsApp Business app (free, reaches people who saved your number).</p>
     </section>
@@ -4951,7 +4953,11 @@ async function crmGreet(head) {
         ${p.phone ? `<div class="end"><a class="btn small wa" data-gi="${i}" href="https://wa.me/91${p.phone}?text=${enc(greetText(f, d, p.party, tpl))}" target="_blank" rel="noopener">${ICON.wa}${p.sent ? "Again" : "Send"}</a></div>` : ""}</div>`).join("") || '<div class="empty">Nobody here.</div>'}</section>
     ${S.me.owner ? greetOwner(d) : ""}
     <p class="hint" style="margin:0 4px 14px">Tap Send for each one: WhatsApp opens with their own message ready, from your own number, at no cost. Sends are marked, so you or your staff can carry on from another phone. Home reminds you three days before each festival.</p>`;
-  drawCard($("#gcard"), f).catch(() => {});
+  if (S.gmode === "photo") {
+    const ctl = () => { $("#gpbox").innerHTML = photoControls(f); wirePhotoCard(f, ctl); };
+    ctl();
+  } else drawCard($("#gcard"), f).catch(() => {});
+  view.querySelectorAll("[data-gm]").forEach((b) => b.onclick = () => { S.gmode = b.dataset.gm; route(); });
   view.querySelectorAll("[data-fk]").forEach((b) => b.onclick = () => { S.gkey = b.dataset.fk; route(); });
   view.querySelectorAll("[data-gw]").forEach((b) => b.onclick = () => { st.who = b.dataset.gw; route(); });
   $("#gq").onchange = (e) => { st.q = e.target.value.trim(); route(); };
@@ -5002,6 +5008,167 @@ function wireGreetOwner(d) {
     try { await crmPost({ act: "greet_settings", add: true, ...Object.fromEntries(new FormData(e.target)) }); toast("Added."); route(); } catch (err) { toast(err.message); }
   };
 }
+/* ---------------------------------------------------------------- greeting card on your own photo
+   The photo stays on this phone (kept for next time in the browser); nothing is uploaded to the server. */
+const GP_SIZES = { square: [1080, 1080, "Square"], post: [1080, 1350, "Post 4:5"], story: [1080, 1920, "Status 9:16"] };
+const GP_COLORS = { white: ["#ffffff", "White"], gold: ["#ffd479", "Gold"], black: ["#1d1d1b", "Black"], red: ["#c62828", "Red"] };
+const GP_LOGO = { tl: [.14, .1], tc: [.5, .1], tr: [.86, .1], bl: [.14, .9], bc: [.5, .9], br: [.86, .9] };
+const GP_MSG = { top: .2, mid: .5, bot: .8 };
+function gpState() {
+  if (!S.gp) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem("bahi.gp") || "{}"); } catch (e) {}
+    S.gp = Object.assign({ size: "square", logo: { cx: .86, cy: .1, size: 18, badge: true, on: true }, msg: { cx: .5, cy: .8, size: 64, color: "white", shade: true, name: true, text: "" }, photo: "" }, saved);
+    try { S.gp.photo = localStorage.getItem("bahi.gp.photo") || ""; } catch (e) {}
+  }
+  return S.gp;
+}
+function gpSave() {
+  const { photo, img, boxes, ...rest } = S.gp;
+  try { localStorage.setItem("bahi.gp", JSON.stringify(rest)); } catch (e) {}
+}
+const gpImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+let gpLogoImg;
+async function gpLogo() {
+  if (gpLogoImg === undefined) gpLogoImg = await gpImg(`/api/brand/img?cid=${S.cid}&kind=logo`).catch(() => null);
+  return gpLogoImg;
+}
+function gpWrap(x, text, maxW) {
+  const out = [];
+  for (const para of String(text).split("\n")) {
+    let line = "";
+    for (const w of para.split(/\s+/).filter(Boolean)) {
+      const t = line ? line + " " + w : w;
+      if (x.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
+    }
+    out.push(line);
+  }
+  return out;
+}
+async function drawPhotoCard(cv, f) {
+  const g = gpState(), [W, H] = GP_SIZES[g.size];
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const x = cv.getContext("2d");
+  x.clearRect(0, 0, W, H);
+  if (g.photo && !g.img) g.img = await gpImg(g.photo).catch(() => null);
+  if (g.img) {   // fill the card, cropping the photo's edges as needed
+    const s = Math.max(W / g.img.width, H / g.img.height), w = g.img.width * s, h = g.img.height * s;
+    x.drawImage(g.img, (W - w) / 2, (H - h) / 2, w, h);
+  } else {
+    const gr = x.createLinearGradient(0, 0, W, H); gr.addColorStop(0, f.color); gr.addColorStop(1, "#1a1205");
+    x.fillStyle = gr; x.fillRect(0, 0, W, H);
+    x.fillStyle = "rgba(255,255,255,.8)"; x.font = "500 44px 'Poppins',sans-serif"; x.textAlign = "center";
+    x.fillText("Pick a photo below", W / 2, H / 2);
+  }
+  g.boxes = {};
+  // the message
+  const m = g.msg, co = bizName();
+  const text = (m.text || `${f.hi} की हार्दिक शुभकामनाएँ\nHappy ${f.name}!`).trim();
+  x.font = `700 ${m.size}px 'Noto Sans Devanagari','Poppins',sans-serif`;
+  const lines = gpWrap(x, text, W * .84), lh = m.size * 1.3;
+  const nameSize = Math.round(m.size * .55), nameH = m.name && co ? nameSize * 1.6 : 0;
+  const boxH = lines.length * lh + nameH, top = Math.min(H - boxH - 20, Math.max(20, m.cy * H - boxH / 2));
+  const boxW = Math.max(...lines.map((l) => x.measureText(l).width), 10);
+  const left = Math.min(W - boxW / 2 - 30, Math.max(boxW / 2 + 30, m.cx * W));
+  if (m.shade) {   // a soft dark band behind the words so they read on any photo
+    const pad = m.size * .6, y0 = top - pad, y1 = top + boxH + pad;
+    const sh = x.createLinearGradient(0, y0, 0, y1);
+    sh.addColorStop(0, "rgba(0,0,0,0)"); sh.addColorStop(.25, "rgba(0,0,0,.45)"); sh.addColorStop(.75, "rgba(0,0,0,.45)"); sh.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = sh; x.fillRect(0, y0, W, y1 - y0);
+  }
+  x.textAlign = "center"; x.textBaseline = "middle";
+  x.shadowColor = m.color === "black" ? "rgba(255,255,255,.6)" : "rgba(0,0,0,.55)"; x.shadowBlur = 12;
+  x.fillStyle = GP_COLORS[m.color][0];
+  lines.forEach((l, i) => x.fillText(l, left, top + lh * (i + .5)));
+  if (nameH) {
+    x.font = `600 ${nameSize}px 'Poppins',sans-serif`;
+    x.fillStyle = m.color === "black" ? "#1d1d1b" : "#ffe3a3";
+    x.fillText(co, left, top + lines.length * lh + nameH / 2);
+  }
+  x.shadowBlur = 0;
+  g.boxes.msg = [left - boxW / 2 - 20, top - 20, boxW + 40, boxH + 40];
+  // the logo
+  const L = g.logo, logo = L.on ? await gpLogo() : null;
+  if (logo) {
+    const lw0 = W * L.size / 100, s = Math.min(lw0 / logo.width, (H * .25) / logo.height), lw = logo.width * s, lh2 = logo.height * s;
+    const pad = L.badge ? Math.round(lw0 * .12) : 0;
+    const cx = Math.min(W - lw / 2 - pad - 16, Math.max(lw / 2 + pad + 16, L.cx * W)), cy = Math.min(H - lh2 / 2 - pad - 16, Math.max(lh2 / 2 + pad + 16, L.cy * H));
+    if (L.badge) { x.fillStyle = "rgba(255,255,255,.92)"; x.beginPath(); x.roundRect(cx - lw / 2 - pad, cy - lh2 / 2 - pad, lw + pad * 2, lh2 + pad * 2, pad * 1.4); x.fill(); }
+    x.drawImage(logo, cx - lw / 2, cy - lh2 / 2, lw, lh2);
+    g.boxes.logo = [cx - lw / 2 - pad, cy - lh2 / 2 - pad, lw + pad * 2, lh2 + pad * 2];
+  }
+}
+function photoControls(f) {
+  const g = gpState(), L = g.logo, m = g.msg;
+  const seg = (name, opts, cur) => `<div class="gpseg" role="group" aria-label="${name}">${opts.map(([v, t]) => `<button type="button" class="chip ${String(cur) === String(v) ? "on" : ""}" data-gp="${name}" data-v="${v}">${t}</button>`).join("")}</div>`;
+  const near = (o) => Object.entries(o).find(([, [a, b]]) => Math.abs(a - L.cx) < .02 && Math.abs(b - L.cy) < .02)?.[0];
+  const nearM = Object.entries(GP_MSG).find(([, v]) => Math.abs(v - m.cy) < .02 && Math.abs(m.cx - .5) < .02)?.[0];
+  return `<div class="gpctl">
+    <label class="btn" style="cursor:pointer">${g.photo ? "Change photo" : "Pick a photo"}<input type="file" id="gpfile" accept="image/*" hidden></label>
+    <p class="hint" style="margin:0">Drag the logo and the message on the card to place them, or use the buttons. The photo stays on this phone.</p>
+    <div class="gprow"><b>Size</b>${seg("size", Object.entries(GP_SIZES).map(([k, v]) => [k, v[2]]), g.size)}</div>
+    <div class="gprow"><b>Logo</b>${seg("lpos", [["tl", "↖"], ["tc", "↑"], ["tr", "↗"], ["bl", "↙"], ["bc", "↓"], ["br", "↘"], ["off", "Hide"]], L.on ? near(GP_LOGO) || "" : "off")}
+      <label class="gprange">Size<input type="range" min="8" max="40" value="${L.size}" id="gplsize"></label>
+      <label class="hchk"><input type="checkbox" id="gpbadge" ${L.badge ? "checked" : ""}> White background behind the logo</label></div>
+    <div class="gprow"><b>Message</b>${seg("mpos", [["top", "Top"], ["mid", "Middle"], ["bot", "Bottom"]], nearM || "")}
+      <textarea id="gptext" rows="2" maxlength="300" placeholder="${h(`${f.hi} की हार्दिक शुभकामनाएँ\nHappy ${f.name}!`)}">${h(m.text)}</textarea>
+      <label class="gprange">Text size<input type="range" min="36" max="120" value="${m.size}" id="gpmsize"></label>
+      ${seg("color", Object.entries(GP_COLORS).map(([k, v]) => [k, v[1]]), m.color)}
+      <label class="hchk"><input type="checkbox" id="gpshade" ${m.shade ? "checked" : ""}> Dark band behind the words</label>
+      <label class="hchk"><input type="checkbox" id="gpname" ${m.name ? "checked" : ""}> Business name under the message</label></div>
+  </div>`;
+}
+function wirePhotoCard(f, redrawCtl) {
+  const g = gpState(), cv = $("#gcard");
+  const draw = () => drawPhotoCard(cv, f).catch(() => {});
+  const ch = (fn, ctl) => () => { fn(); gpSave(); draw(); if (ctl) redrawCtl(); };
+  const root = $("#gpbox");
+  root.querySelectorAll("[data-gp]").forEach((b) => b.onclick = ch(() => {
+    const v = b.dataset.v;
+    if (b.dataset.gp === "size") g.size = v;
+    if (b.dataset.gp === "lpos") { if (v === "off") g.logo.on = false; else { g.logo.on = true; [g.logo.cx, g.logo.cy] = GP_LOGO[v]; } }
+    if (b.dataset.gp === "mpos") { g.msg.cx = .5; g.msg.cy = GP_MSG[v]; }
+    if (b.dataset.gp === "color") g.msg.color = v;
+  }, true));
+  $("#gplsize").oninput = ch(() => { g.logo.size = +$("#gplsize").value; });
+  $("#gpmsize").oninput = ch(() => { g.msg.size = +$("#gpmsize").value; });
+  $("#gpbadge").onchange = ch(() => { g.logo.badge = $("#gpbadge").checked; });
+  $("#gpshade").onchange = ch(() => { g.msg.shade = $("#gpshade").checked; });
+  $("#gpname").onchange = ch(() => { g.msg.name = $("#gpname").checked; });
+  $("#gptext").oninput = ch(() => { g.msg.text = $("#gptext").value; });
+  $("#gpfile").onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      // shrunk to 1600 px on the longer side, kept as a JPEG on this phone
+      const raw = await gpImg(URL.createObjectURL(file)), s = Math.min(1, 1600 / Math.max(raw.width, raw.height));
+      const c = document.createElement("canvas"); c.width = Math.round(raw.width * s); c.height = Math.round(raw.height * s);
+      c.getContext("2d").drawImage(raw, 0, 0, c.width, c.height);
+      g.photo = c.toDataURL("image/jpeg", .86); g.img = null;
+      try { localStorage.setItem("bahi.gp.photo", g.photo); } catch (err) {}
+      draw(); redrawCtl();
+    } catch (err) { toast("That picture couldn't be opened."); }
+  };
+  // drag the logo or the message on the card
+  let drag = null;
+  const at = (ev) => { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) * cv.width / r.width, (ev.clientY - r.top) * cv.height / r.height]; };
+  const inBox = (b, [px, py]) => b && px >= b[0] && px <= b[0] + b[2] && py >= b[1] && py <= b[1] + b[3];
+  cv.onpointerdown = (ev) => {
+    const p = at(ev), what = inBox(g.boxes?.logo, p) ? "logo" : inBox(g.boxes?.msg, p) ? "msg" : null;
+    if (!what) return;
+    drag = { what, p, cx: g[what].cx, cy: g[what].cy }; cv.setPointerCapture(ev.pointerId); ev.preventDefault();
+  };
+  cv.onpointermove = (ev) => {
+    const p = at(ev);
+    cv.style.cursor = drag ? "grabbing" : inBox(g.boxes?.logo, p) || inBox(g.boxes?.msg, p) ? "grab" : "default";
+    if (!drag) return;
+    g[drag.what].cx = Math.min(1, Math.max(0, drag.cx + (p[0] - drag.p[0]) / cv.width));
+    g[drag.what].cy = Math.min(1, Math.max(0, drag.cy + (p[1] - drag.p[1]) / cv.height));
+    draw();
+  };
+  cv.onpointerup = cv.onpointercancel = () => { if (drag) { drag = null; gpSave(); redrawCtl(); } };
+  draw();
+}
+
 /* the greeting card: festival colours, its name in Hindi and English, the logo and the business name */
 async function drawCard(cv, f) {
   const x = cv.getContext("2d"), W = 1080, co = bizName();
