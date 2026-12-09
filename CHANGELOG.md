@@ -2,6 +2,10 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.4 (9 December 2026)
+
+- **Ledgers open on the full statement:** a ledger now opens on the whole financial year, not on the month of its last entry. That month often held just one voucher, so the ledger looked like a single voucher. A party with nothing this year opens on all dates. *Month of last entry* and the other periods are still in the period list.
+
 ## 5.0.3 (9 December 2026)
 
 - **Greeting card on your own photo** (CRM → Greetings → **Your photo**): pick a photo and Bahi puts your logo and the festival message on it.

@@ -386,7 +386,7 @@ function periodFor(key) {
 }
 function periodBar(from, to, slot = "period") {
   const P = slot === "period" ? S.period : ledgerPeriod();
-  const key = P ? P.key : "year";
+  const key = slot !== "period" && !S.lperiod && S.lperiodNow ? S.lperiodNow : P ? P.key : "year";
   const opts = slot === "period" ? PERIODS : [["lastentry", "Month of last entry"], ...PERIODS];
   return `<div class="periodbar"><span class="plabel">Showing</span><label class="pselect"><span class="sr">Period</span><select data-period aria-label="Period">${opts.map(([k, l]) =>
     `<option value="${k}" ${k === key ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -406,9 +406,10 @@ function wirePeriod(from, to, slot = "period") {
   const ap = $("#papply");
   if (ap) ap.onclick = () => { set({ key: "custom", from: $("#pf").value, to: $("#pt").value }); route(); };
 }
-/* Ledgers open on this month unless another period was picked on a ledger */
+/* Ledgers open on the whole financial year's statement unless another period was picked on a ledger (a party with
+   nothing this year opens on all dates) */
 function ledgerPeriod() {
-  const p = S.lperiod || { key: "lastentry" };
+  const p = S.lperiod || { key: "year" };
   return p.key === "year" ? null : p;
 }
 function ledgerParams() { const p = ledgerPeriod(); return !p ? {} : p.key === "lastentry" ? { from: "last", to: "last" } : { from: p.from, to: p.to }; }
@@ -1820,7 +1821,12 @@ function groupBy(list, grain, dateOf) {
 async function vLedger(name) {
   setTitle(true);
   remember("ledger", name);
-  const d = await api(cpath("ledger", { name, ...ledgerParams() }));
+  S.lperiodNow = null;
+  let d = await api(cpath("ledger", { name, ...ledgerParams() }));
+  if (!S.lperiod && !d.entries.length) {    // nothing this year: show its whole statement instead of an empty one
+    const all = await api(cpath("ledger", { name, from: "2000-01-01", to: "2099-12-31" })).catch(() => null);
+    if (all && all.entries.length) { d = all; S.lperiodNow = "all"; }
+  }
   const L = d.ledger, phone = digits(L.mobile || L.phone);
   const co = S.companies.find((c) => c.id === S.cid)?.name || "";
   const isParty = /\|Sundry (Debtors|Creditors)\|/.test(d.ledger.chain || "");
