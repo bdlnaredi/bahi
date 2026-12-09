@@ -1209,3 +1209,19 @@ a.lrow, a.lrow * { text-decoration: none; color: inherit; }
 .lnall { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
 .lnrow { align-items: center; gap: 12px; }
 .lnrow > input, .lnall > input { width: 20px; height: 20px; flex: none; accent-color: var(--lk-green); }
+fieldset.hol { border: 1px solid var(--lk-line); border-radius: 12px; padding: 4px 12px 10px; margin: 4px 0; min-width: 0; }
+fieldset.hol legend { font-weight: 700; padding: 0 6px; }
+.hrow { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--lk-line); }
+.hrow:last-child { border-bottom: 0; }
+.daychips { display: flex; flex-wrap: wrap; gap: 6px; }
+.daychips .chip { min-width: 48px; justify-content: center; }
+.hline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hline input, .hline select { width: auto; flex: 0 1 auto; min-width: 0; }
+.hline input:not([type]) { flex: 1 1 140px; }
+.hchk { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.hchk input { width: 20px; height: 20px; accent-color: var(--lk-green); }
+.form .hol .hline input[type=date], .form .hol .hline select, .form .hol .hline input[type=number] { width: auto; flex: 0 0 auto; }
+.form .hol .hline input:not([type]) { width: auto; flex: 1 1 140px; }
+.form .hol .hchk { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.form .hol .hchk input { width: 20px; height: 20px; margin: 0; flex: none; }
+.hrow .linkbtn { align-self: flex-start; text-align: left; }

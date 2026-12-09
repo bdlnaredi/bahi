@@ -3306,14 +3306,56 @@ async function bizpageSection() {
       <div class="two"><label>GSTIN<input name="gstin" maxlength="15" value="${h(d.gstin)}" style="text-transform:uppercase"></label><label>Since (year)<input name="since" inputmode="numeric" maxlength="10" value="${h(d.since)}"></label></div>
       ${d.companies.length > 1 ? `<label>Logo from<select name="logo_company"><option value="">Any company with a logo</option>${d.companies.map((c) => `<option ${c === d.logo_company ? "selected" : ""}>${h(c)}</option>`).join("")}</select></label>` : ""}
       <p class="hint" style="margin:0">${d.has_logo ? "The logo comes from Settings → Logo and signature." : 'No logo yet. Add one in <a href="#/settings/brand">Settings → Logo and signature</a> and it shows here too.'} Your WhatsApp number shows once WhatsApp is connected. Phone, email and GSTIN help Meta and Google match the page to your business.</p>
+      <fieldset class="hol" id="hol"><legend>Holidays</legend><div id="holbody"></div></fieldset>
       <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button></div>
       <div class="msg" id="bpmsg" role="status"></div></form>
     <p class="hint" style="padding:0 14px 14px">If Bahi is behind Cloudflare Access, add a <b>Bypass</b> rule for <code>/about</code>, <code>/privacy</code> and <code>/data-deletion</code> so others can open them. Your login stays protected.</p>`;
   el.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy); toast("Copied."); });
+  // holidays: kept here while you edit, sent with Save
+  const H = JSON.parse(JSON.stringify(d.holidays || {}));
+  ["weekly", "biweekly", "monthly", "dates"].forEach((k) => { H[k] = H[k] || []; });
+  const DN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], DL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const NT = [[1, "1st"], [2, "2nd"], [3, "3rd"], [4, "4th"], [5, "5th"], [-1, "Last"]];
+  const wd = (iso) => (new Date(iso + "T00:00").getDay() + 6) % 7;
+  const drawHol = () => {
+    $("#holbody").innerHTML = `
+      <div class="hrow"><b>Weekly off</b><div class="daychips" role="group" aria-label="Weekly off">${DN.map((n, i) => `<button type="button" class="chip ${H.weekly.includes(i) ? "on" : ""}" data-wk="${i}" aria-pressed="${H.weekly.includes(i)}">${n}</button>`).join("")}</div></div>
+      <div class="hrow"><b>Every other week</b>
+        ${H.biweekly.map((b, i) => `<div class="hline"><span>Every other <b>${DL[wd(b.from)]}</b>, starting</span><input type="date" value="${b.from}" data-bw="${i}" aria-label="Starting date"><button type="button" class="chip" data-bwx="${i}" aria-label="Remove">✕</button></div>`).join("")}
+        <button type="button" class="linkbtn" id="bwadd">+ Add (pick the first day off; the weekday is taken from it)</button></div>
+      <div class="hrow"><b>Every month</b>
+        ${H.monthly.map((m, i) => m.date ? `<div class="hline"><span>Date</span><input type="number" min="1" max="31" value="${m.date}" data-md="${i}" aria-label="Date of the month" style="width:80px"><span>of every month</span><button type="button" class="chip" data-mx="${i}" aria-label="Remove">✕</button></div>`
+          : `<div class="hline"><select data-mn="${i}" aria-label="Which one">${NT.map(([v, t]) => `<option value="${v}" ${v === m.nth ? "selected" : ""}>${t}</option>`).join("")}</select><select data-mw="${i}" aria-label="Day">${DL.map((t, j) => `<option value="${j}" ${j === m.day ? "selected" : ""}>${t}</option>`).join("")}</select><span>of the month</span><button type="button" class="chip" data-mx="${i}" aria-label="Remove">✕</button></div>`).join("")}
+        <span style="display:flex;gap:14px;flex-wrap:wrap"><button type="button" class="linkbtn" id="mnadd">+ A day like 2nd Saturday</button><button type="button" class="linkbtn" id="mdadd">+ A date like the 1st</button></span></div>
+      <div class="hrow"><b>Moon days</b><label class="hchk"><input type="checkbox" id="hama" ${H.amavasya ? "checked" : ""}> Amavasya (new moon)</label><label class="hchk"><input type="checkbox" id="hpur" ${H.purnima ? "checked" : ""}> Purnima (full moon)</label>
+        <span class="hint" style="margin:0">Bahi works out each date. A panchang may put the tithi a day later when the moon turns near midnight; add that day below if so.</span></div>
+      <div class="hrow"><b>Other days off</b>
+        ${H.dates.map((x, i) => `<div class="hline"><input type="date" value="${x.date}" data-dd="${i}" aria-label="Date"><input value="${h(x.name)}" data-dn="${i}" maxlength="60" placeholder="e.g. Diwali" aria-label="Name"><button type="button" class="chip" data-dx="${i}" aria-label="Remove">✕</button></div>`).join("")}
+        <button type="button" class="linkbtn" id="ddadd">+ Add a date</button></div>
+      ${d.upcoming && d.upcoming.length ? `<div class="hrow"><b>Next days off</b><span class="meta">${d.upcoming.map((u) => `${new Date(u.date + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}: ${h(u.why)}`).join("<br>")}</span><span class="hint" style="margin:0">As saved. Your page shows "Open today" or "Closed today" and the coming holidays.</span></div>` : ""}`;
+    const hb = $("#holbody");
+    hb.querySelectorAll("[data-wk]").forEach((b) => b.onclick = () => { const i = +b.dataset.wk; H.weekly = H.weekly.includes(i) ? H.weekly.filter((x) => x !== i) : [...H.weekly, i].sort(); drawHol(); });
+    hb.querySelectorAll("[data-bw]").forEach((x) => x.onchange = () => { if (x.value) { H.biweekly[+x.dataset.bw].from = x.value; drawHol(); } });
+    hb.querySelectorAll("[data-bwx]").forEach((x) => x.onclick = () => { H.biweekly.splice(+x.dataset.bwx, 1); drawHol(); });
+    $("#bwadd").onclick = () => { H.biweekly.push({ from: iso(new Date()) }); drawHol(); };
+    hb.querySelectorAll("[data-mn]").forEach((x) => x.onchange = () => { H.monthly[+x.dataset.mn].nth = +x.value; });
+    hb.querySelectorAll("[data-mw]").forEach((x) => x.onchange = () => { H.monthly[+x.dataset.mw].day = +x.value; });
+    hb.querySelectorAll("[data-md]").forEach((x) => x.onchange = () => { H.monthly[+x.dataset.md].date = Math.min(31, Math.max(1, +x.value || 1)); });
+    hb.querySelectorAll("[data-mx]").forEach((x) => x.onclick = () => { H.monthly.splice(+x.dataset.mx, 1); drawHol(); });
+    $("#mnadd").onclick = () => { H.monthly.push({ nth: 2, day: 5 }); drawHol(); };
+    $("#mdadd").onclick = () => { H.monthly.push({ date: 1 }); drawHol(); };
+    $("#hama").onchange = (e) => { H.amavasya = e.target.checked; };
+    $("#hpur").onchange = (e) => { H.purnima = e.target.checked; };
+    hb.querySelectorAll("[data-dd]").forEach((x) => x.onchange = () => { H.dates[+x.dataset.dd].date = x.value; });
+    hb.querySelectorAll("[data-dn]").forEach((x) => x.oninput = () => { H.dates[+x.dataset.dn].name = x.value; });
+    hb.querySelectorAll("[data-dx]").forEach((x) => x.onclick = () => { H.dates.splice(+x.dataset.dx, 1); drawHol(); });
+    $("#ddadd").onclick = () => { H.dates.push({ date: iso(new Date()), name: "" }); drawHol(); };
+  };
+  drawHol();
   $("#bpf").onsubmit = async (e) => {
     e.preventDefault();
     try {
-      await api("/api/bizpage", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+      await api("/api/bizpage", { method: "POST", body: JSON.stringify({ ...Object.fromEntries(new FormData(e.target)), holidays: H }) });
       toast("Saved."); bizpageSection().catch(fail);
     } catch (err) { $("#bpmsg").textContent = err.message; }
   };

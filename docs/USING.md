@@ -298,6 +298,15 @@ Staff need **CRM** (follow-ups, enquiries, notes, timeline) and/or **WhatsApp in
 - **`/privacy`:** a privacy policy that says what Bahi keeps (account records, WhatsApp messages, staff notes), how it's used, that it isn't sold or shared (except with Meta, which carries WhatsApp messages, and when the law requires), where it's kept and for how long.
 - **`/data-deletion`:** how a customer gets their data deleted. They send **DELETE MY DATA** (or **मेरा डेटा हटाओ**) to your WhatsApp number, and Bahi deletes their WhatsApp messages, request history and enquiries straight away, then confirms on WhatsApp. Bills and payments stay in Tally, as tax law requires. This works even with the statement bot switched off.
 
+**Holidays** (in the same settings, under Holidays):
+- **Weekly off:** tap the days, for example Sun.
+- **Every other week:** pick the first day off, for example a Tuesday. It repeats every two weeks from that date.
+- **Every month:** a day like the 2nd and 4th Saturday (or the last Monday), or a date like the 1st.
+- **Amavasya** and **Purnima:** Bahi works out each new and full moon date in Indian time. A panchang that counts the tithi at sunrise can put it a day later when the moon turns near midnight; add that day as a one-off if so.
+- **Other days off:** one-off dates with a name, such as Diwali.
+
+The home page then shows **Open today** or **Closed today** (with the reason), the days you're closed, and your coming holidays. Settings lists the next days off so you can check them.
+
 Your **main address** shows the same home page to anyone who isn't logged in, with a **Login** button at the top that opens the sign-in (at `/login`); after logging in you're back at the main address in the app, and logging out brings you back to the home page. The Android app skips the home page and opens its sign-in straight away. (If Cloudflare Access sits in front of Bahi, visitors meet Cloudflare's sign-in first; Bahi's own login protects the app either way.)
 
 Meta asks for all three before it approves the WhatsApp app. Paste them in your Meta app under **App settings → Basic** (privacy policy URL, user data deletion URL, and the home page as the website). Nothing from your Tally books is shown on these pages. If Bahi is behind Cloudflare Access, add a Bypass rule for `/about`, `/privacy` and `/data-deletion`.

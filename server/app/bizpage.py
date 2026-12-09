@@ -9,6 +9,7 @@ import re
 import threading
 
 import brand
+import holidays
 import store
 import wabot
 
@@ -24,7 +25,9 @@ def load():
             d = json.load(f)
     except (OSError, ValueError):
         d = {}
-    return {k: str(d.get(k) or "") for k in FIELDS}
+    out = {k: str(d.get(k) or "") for k in FIELDS}
+    out["holidays"] = holidays.clean(d.get("holidays"))
+    return out
 
 
 def save(data):
@@ -38,6 +41,8 @@ def save(data):
                 if k == "map" and v and not v.startswith("https://"):
                     raise ValueError("The map link should start with https:// (copy it from Google Maps → Share).")
                 d[k] = v
+        if "holidays" in data:
+            d["holidays"] = holidays.clean(data["holidays"])
         os.makedirs(os.path.dirname(FILE), exist_ok=True)
         tmp = FILE + ".tmp"
         with open(tmp, "w") as f:
@@ -50,6 +55,7 @@ def settings():
     d = load()
     cos = [c["name"] for c in store.companies()]
     return {**d, "companies": cos, "default_name": _biz()["name"],
+            "upcoming": [{"date": x.isoformat(), "why": r} for x, r in holidays.upcoming(d["holidays"], 45, 8)],
             "has_logo": bool(_logo_company() and brand.has(_logo_company(), "logo"))}
 
 
@@ -198,6 +204,20 @@ def about(home=False):
         info.append(f'<div><span>Address</span><b>{e(b["address"])}</b></div>')
     if b["hours"]:
         info.append(f'<div><span>Open</span><b>{e(b["hours"])}</b></div>')
+    hol = b["holidays"]
+    rules = holidays.describe(hol)
+    if rules:
+        info.append(f'<div><span>Closed</span><b>{"<br>".join(e(x) for x in rules)}</b></div>')
+    # today, and the coming days off that aren't the plain weekly one
+    soon = holidays.upcoming(hol, 45, 12) if holidays.any_set(hol) else []
+    closed_today = soon[0][1] if soon and soon[0][0] == holidays.datetime.now(holidays.IST).date() else ""
+    today = ""
+    if closed_today:
+        today = f'<p class="today shut">Closed today · {e(closed_today)}</p>'
+    elif holidays.any_set(hol) or b["hours"]:
+        today = f'<p class="today open">Open today{" · " + e(b["hours"]) if b["hours"] else ""}</p>'
+    nxt = [(d, r) for d, r in soon if r != "Weekly off" and not (closed_today and d == soon[0][0])][:6]
+    coming = "".join(f'<div><span>{d.strftime("%a")} {d.day} {d.strftime("%b")}</span><b>{e(r)}</b></div>' for d, r in nxt)
     if b["phone"]:
         info.append(f'<div><span>Phone</span><b>{e(b["phone"])}</b></div>')
     if b["wa"]:
@@ -211,10 +231,11 @@ def about(home=False):
     about_txt = "".join(f"<p>{e(p)}</p>" for p in b["about"].split("\n") if p.strip())
     top = '<div class="top"><a class="login" href="/login">Login</a></div>' if home else ""
     body = f"""{top}<div class="hero">{logo}<h1>{n}</h1>{f'<p class="sub">{e(b["tagline"])}</p>' if b["tagline"] else ""}
-<div class="acts">{"".join(acts)}</div></div>
+{today}<div class="acts">{"".join(acts)}</div></div>
 {f'<h2>About us</h2>{about_txt}' if about_txt else ""}
 {f'<h2>What we deal in</h2><div class="chips">{"".join(f"<span>{e(x)}</span>" for x in deals)}</div>' if deals else ""}
-{f'<h2>Visit or contact us</h2><div class="kv">{"".join(info)}</div>' if info else ""}"""
+{f'<h2>Visit or contact us</h2><div class="kv">{"".join(info)}</div>' if info else ""}
+{f'<h2>Coming holidays</h2><div class="kv">{coming}</div>' if coming else ""}"""
     page = _page(b["name"], body, b)
     css = """.hero{text-align:center;padding:8px 0 6px}.hero h1{margin:12px 0 2px}.hero .sub{margin:0 0 14px}
 .logo{max-width:180px;max-height:110px;object-fit:contain}.mono{width:84px;height:84px;margin:0 auto;border-radius:22px;display:grid;
@@ -225,6 +246,10 @@ border:1px solid var(--line);text-decoration:none;font-weight:600;color:var(--in
 .kv>div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}.kv>div:last-child{border:0}
 .top{display:flex;justify-content:flex-end;margin:-8px -6px 0}.login{display:inline-block;padding:8px 18px;border-radius:999px;
 background:var(--acc);color:#fff;text-decoration:none;font-weight:600}.login:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.today{display:inline-block;margin:0 0 14px;padding:5px 14px;border-radius:999px;font-weight:600;font-size:15px}
+.today.open{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+.today.shut{background:color-mix(in srgb,#c62828 14%,transparent);color:#c62828}
+@media (prefers-color-scheme:dark){.today.shut{color:#ff8a80}}
 .kv span{color:var(--ink2);flex:none}.kv b{font-weight:500;text-align:right;overflow-wrap:anywhere}"""
     return page.replace("</style>", css + "</style>", 1).replace(f"<title>{e(b['name'])} · {n}</title>", f"<title>{n}</title>"
         + (f'<meta name="description" content="{e(b["tagline"] or b["about"][:150])}">' if b["tagline"] or b["about"] else ""))
