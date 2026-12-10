@@ -3458,7 +3458,15 @@ async function brandSection() {
     <div class="info">Printed on the PDFs Bahi makes for this company: invoices, quotations, vouchers, ledger statements and price lists. Tally's own prints aren't changed.</div>
     ${box("logo", "Logo", "PNG or JPEG. Printed at the top left. A logo on a white or see-through background looks best; empty edges are trimmed.")}
     ${box("sign", "Signature", "Sign on plain white paper and take a photo, or upload a scan. The paper becomes see-through and only the ink is printed, above “Authorised Signatory” on invoices, quotations and vouchers.")}
+    <div class="brbox"><div class="brh"><b>Consignee (Ship to) on invoices</b></div>
+      <div class="gpseg" role="radiogroup" aria-label="Consignee (Ship to) on invoices" style="margin:8px 0">${[["always", "Always"], ["different", "Only when different from the buyer"], ["never", "Never"]].map(([k, t]) => `<button type="button" class="chip ${(b.opts || {}).consignee === k ? "on" : ""}" role="radio" aria-checked="${(b.opts || {}).consignee === k}" data-cons="${k}">${t}</button>`).join("")}</div>
+      <p class="hint" style="margin:0">Tally prints the consignee and the buyer even when they're the same party. <b>Only when different</b> prints just the buyer unless the goods go to another party or address; <b>Never</b> always prints only the buyer. The e-Way Bill page still shows where the goods go.</p></div>
     <div class="msg" id="brmsg" role="status" style="padding:0 14px 12px"></div>`;
+  el.querySelectorAll("[data-cons]").forEach((btn) => btn.onclick = async () => {
+    try { await api(`/api/brand/opts?cid=${S.cid}`, { method: "POST", body: JSON.stringify({ consignee: btn.dataset.cons }) }); toast("Saved. New invoice PDFs follow it."); }
+    catch (e) { toast(e.message); }
+    brandSection().catch(fail);
+  });
   el.querySelectorAll("[data-brup]").forEach((inp) => inp.onchange = async () => {
     const f = inp.files[0]; if (!f) return;
     $("#brmsg").textContent = "Uploading";

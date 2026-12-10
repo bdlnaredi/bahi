@@ -567,7 +567,12 @@ def invoice_pdf(d):
         h1 = max(h1, 66)
     h2 = block_h(consignee, who[0]) + sum(10.5 * (len(wrap(t, 8, lw)) - 1) for t, f in consignee)
     h3 = block_h(buyer, who[1]) + sum(10.5 * (len(wrap(t, 8, lw)) - 1) for t, f in buyer)
-    show_consignee = base != "Purchase"
+    # Settings, Logo and signature: Consignee (Ship to) always (like Tally), only when it isn't the buyer, or never
+    mode = _print_opts(d).get("consignee", "always")
+    norm = lambda x: re.sub(r"[^a-z0-9]", "", (" ".join(map(str, x)) if isinstance(x, (list, tuple)) else str(x or "")).lower())
+    same = (norm(cname) == norm(pname) and norm(X.get("consignee_address") or paddr) == norm(paddr)
+            and norm(X.get("consignee_gstin") or pgst) == norm(pgst))
+    show_consignee = base != "Purchase" and mode != "never" and not (mode == "different" and same)
     left_h = h1 + (h2 if show_consignee else 0) + h3
 
     # right column cells (label / value), two per row like Tally
@@ -1047,6 +1052,14 @@ def _eway_page(p, d, X, pname, pgst, pstate, ship_addr):
 
 
 # ---------------------------------------------------------------- Receipt / Payment / Journal
+
+def _print_opts(d):
+    try:
+        import brand
+        return brand.opts(d.get("company") or "")
+    except Exception:
+        return {}
+
 
 def _brand(d, kind):
     try:

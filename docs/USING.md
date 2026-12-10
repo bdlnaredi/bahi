@@ -328,6 +328,8 @@ Meta asks for all three before it approves the WhatsApp app. Paste them in your 
 
 **Settings → Logo and signature** (owner only, for the company showing now): upload the company's logo and the authorised signatory's signature. The logo prints at the top left of invoices, quotations, vouchers, ledger statements and price lists; the signature prints above "Authorised Signatory" on invoices, quotations and vouchers. For the signature, sign on plain white paper and take a photo: the paper becomes see-through, so only the ink prints. Empty edges are trimmed from both. **Remove** takes either off again. Tally's own prints aren't changed.
 
+**Consignee (Ship to) on invoices**, in the same settings: **Always** (as Tally prints it), **Only when different from the buyer** (just the buyer, unless the goods go to another party or address), or **Never** (only the buyer). The e-Way Bill page still shows where the goods go.
+
 ## Interest on a party's ledger
 
 Open a customer's or supplier's ledger and tap **Interest**. The switch turns interest on or off for that ledger; **Interest parameters** set how it's worked out, with Tally's own choices:

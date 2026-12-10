@@ -64,7 +64,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.8"
+APP_VERSION = "5.0.9"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -1023,7 +1023,7 @@ document.getElementById("a").addEventListener("change", function () {{
                 return self.send_json({"error": "Not allowed."}, 403)
             return self.send_json(insights.mark_sent(cid, str(data.get("party", ""))[:200], u.get("name") or "Owner"))
 
-        if path in ("/api/brand", "/api/brand/img", "/api/brand/remove"):
+        if path in ("/api/brand", "/api/brand/img", "/api/brand/remove", "/api/brand/opts"):
             # the company's logo and signature for the PDFs: only the owner changes them (staff see the logo, for
             # greeting cards)
             if not u["owner"] and not (path == "/api/brand/img" and q.get("kind") == "logo" and method == "GET"):
@@ -1044,6 +1044,8 @@ document.getElementById("a").addEventListener("change", function () {{
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if path == "/api/brand/opts" and method == "POST":
+                return self.send_json(brand.save_opts(co["name"], json.loads(self.body(1024) or b"{}")))
             if method == "POST" and kind in brand.KINDS:
                 try:
                     if path == "/api/brand/remove":

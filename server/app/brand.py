@@ -2,6 +2,7 @@
 kept in the data folder (never sent to Tally)."""
 import hashlib
 import io
+import json
 import os
 
 DIR = os.path.join(os.environ.get("DATA_DIR", "/data"), "brand")
@@ -25,7 +26,40 @@ def info(company):
     for k in KINDS:
         p = path(company, k)
         out[k] = int(os.path.getmtime(p)) if os.path.exists(p) else 0
+    out["opts"] = opts(company)
     return out
+
+
+# how invoices are printed, per company: the Consignee (Ship to) block always (like Tally), only when it differs from
+# the buyer, or never
+OPTS_FILE = os.path.join(DIR, "print.json")
+CONSIGNEE = ("always", "different", "never")
+
+
+def opts(company):
+    try:
+        with open(OPTS_FILE) as f:
+            o = json.load(f).get(company, {})
+    except (OSError, ValueError):
+        o = {}
+    return {"consignee": o.get("consignee") if o.get("consignee") in CONSIGNEE else "always"}
+
+
+def save_opts(company, data):
+    try:
+        with open(OPTS_FILE) as f:
+            allo = json.load(f)
+    except (OSError, ValueError):
+        allo = {}
+    o = allo.setdefault(company, {})
+    if data.get("consignee") in CONSIGNEE:
+        o["consignee"] = data["consignee"]
+    os.makedirs(DIR, exist_ok=True)
+    tmp = OPTS_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(allo, f)
+    os.replace(tmp, OPTS_FILE)
+    return info(company)
 
 
 def save(company, kind, raw):

@@ -2,6 +2,15 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.9 (10 December 2026)
+
+- **Choose whether invoices print the consignee** (Settings → Logo and signature → Consignee (Ship to) on invoices):
+  - **Always:** as Tally prints it.
+  - **Only when different from the buyer:** just the buyer, unless the goods go to another party or address.
+  - **Never:** only the buyer.
+
+  The e-Way Bill page still shows where the goods go.
+
 ## 5.0.8 (10 December 2026)
 
 - **e-Invoice PDFs fit on one page again.** The e-invoice header (IRN, Ack No., Ack Date and the signed QR code) is now compact, so the footer no longer spills onto a second page. That footer is the declaration, bank details, UPI code and signature. An invoice with an e-way bill still gets its e-Way Bill page, as before.
