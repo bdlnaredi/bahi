@@ -277,6 +277,8 @@ If Meta says the sign-up is only for Tech Providers, enrol your business as one 
 
 The webhook address has to open from the internet over https. If Bahi is behind Cloudflare Access, add a Bypass rule for `/api/wa/webhook`; only messages signed with your app secret are accepted there.
 
+**Disconnect WhatsApp:** Settings, WhatsApp statement bot, **Disconnect WhatsApp**. The bot stops, Meta is told to stop sending your messages to Bahi, and Bahi forgets the number and its access token; any messages that still arrive are ignored. Chats already in the inbox stay. Bahi then asks whether to forget the Meta app's ID, secret and configuration too: keep them to connect again with one tap, or forget them to start over with another Meta app. Your WhatsApp Business app on the phone isn't touched. To unlink the number on Meta's side as well, open WhatsApp Business on the phone, Settings, Account, **Business platform**, and disconnect it there.
+
 ## CRM: follow-ups, enquiries, WhatsApp inbox, greetings
 
 **Reports → CRM** (or the CRM link in the side menu on a computer). Everything here is kept in Bahi only; nothing goes to Tally.

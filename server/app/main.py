@@ -64,7 +64,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.6"
+APP_VERSION = "5.0.7"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -1187,6 +1187,9 @@ document.getElementById("a").addEventListener("change", function () {{
                 return self.send_json(wabot.connect(str(data.get("code") or ""), data.get("waba_id"), data.get("phone_id"), str(data.get("page") or "")))
             except RuntimeError as e:
                 return self.send_json({"error": str(e)}, 400)
+        if path == "/api/wabot/disconnect" and method == "POST":
+            data = json.loads(self.body(1024) or b"{}")
+            return self.send_json(wabot.disconnect(bool(data.get("forget_app"))))
         if path in ("/api/wabot", "/api/wabot/check"):
             if method == "POST" and path == "/api/wabot/check":
                 self.body(1024)

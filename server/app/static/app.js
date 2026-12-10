@@ -3248,7 +3248,7 @@ async function wabotSection() {
       <label><span><input type="checkbox" name="help_reply" ${w.help_reply ? "checked" : ""}> Reply to other messages with “Send ${h(w.words[0] || "statement")} to get your statement”</span></label>
       <label>Statements per number per hour<input name="per_hour" type="number" min="1" max="20" value="${w.per_hour}"></label>
       ${S.companies.length > 1 ? `<div class="block-title" style="padding:4px 0 0">Answer from these companies</div>${S.companies.map((c) => `<label><span><input type="checkbox" name="co" value="${h(c.name)}" ${!w.companies.length || w.companies.includes(c.name) ? "checked" : ""}> ${h(c.name)}</span></label>`).join("")}` : ""}
-      <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="wbcheck">Check connection</button></div>
+      <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="wbcheck">Check connection</button>${w.configured || w.phone_id || w.linked ? '<button class="btn danger" type="button" id="wbdisc">Disconnect WhatsApp</button>' : ""}</div>
       <div class="msg" id="wbmsg" role="status"></div></form>
     ${w.log.length ? `<div class="block-title" style="padding:6px 14px 0">Recent requests</div><div class="wblog">${w.log.slice(0, 30).map((x) => `<div><span>${asOf(x.t)}</span><span>${h(x.party || x.number)}</span><span>${h(x.text)}</span></div>`).join("")}</div>` : ""}`;
   el.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy); toast("Copied."); });
@@ -3265,6 +3265,17 @@ async function wabotSection() {
         help_reply: f.help_reply.checked, per_hour: f.per_hour.value, companies: cos.length && cos.some((c) => !c.checked) ? cos.filter((c) => c.checked).map((c) => c.value) : [] });
       toast("Saved."); wabotSection().catch(fail);
     } catch (err) { $("#wbmsg").textContent = err.message; }
+  };
+  const disc = $("#wbdisc");
+  if (disc) disc.onclick = async () => {
+    if (!confirm("Disconnect WhatsApp from Bahi?\n\nThe bot stops, and Bahi forgets the number and its access token. Customers' chats already in Bahi's inbox stay. Your WhatsApp Business app on the phone isn't touched.")) return;
+    const all = confirm("Also forget the Meta app's ID, secret and configuration?\n\nOK: forget them too (to start over with another Meta app).\nCancel: keep them, so you can connect again with one tap.");
+    disc.disabled = true;
+    try {
+      const r = await api("/api/wabot/disconnect", { method: "POST", body: JSON.stringify({ forget_app: all }) });
+      toast("WhatsApp disconnected." + (r.notes && r.notes.length ? " " + r.notes[0] : ""));
+    } catch (e) { toast(e.message); }
+    wabotSection().catch(fail);
   };
   $("#wbcheck").onclick = async () => {
     $("#wbmsg").textContent = "Asking Meta";

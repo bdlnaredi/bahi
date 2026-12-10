@@ -279,6 +279,30 @@ def verify_get(q):
     return None
 
 
+def disconnect(forget_app=False):
+    """Stop Bahi using WhatsApp: tell Meta to stop sending this account's messages here (best effort), then forget the
+    token and the number. The bot goes off and messages are ignored. The chats already in Bahi's inbox stay.
+    forget_app also forgets the Meta app's ID, secret and sign-up configuration."""
+    notes = []
+    with _lock:
+        s = load()
+        if s.get("token") and s.get("waba_id"):
+            try:
+                _api(s, f"{s['waba_id']}/subscribed_apps", method="DELETE")
+            except RuntimeError as e:
+                notes.append(f"Meta didn't confirm it stopped sending messages ({e}); Bahi ignores them anyway.")
+        for k in ("token", "phone_id", "waba_id", "linked", "connected_at", "number", "name"):
+            s.pop(k, None)
+        s["on"] = False
+        if forget_app:
+            for k in ("app_id", "app_secret", "config_id"):
+                s.pop(k, None)
+        _write(s)
+    _human.clear()
+    _recent.clear()
+    return {**public(), "notes": notes}
+
+
 def receive(raw, signature):
     """A message from Meta. Only accepted with a valid signature (made with the app secret)."""
     s = load()

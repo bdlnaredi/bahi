@@ -2,6 +2,13 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.7 (10 December 2026)
+
+- **Disconnect WhatsApp** (Settings → WhatsApp statement bot):
+  - **What it does:** the bot stops, Meta is told to stop sending your messages to Bahi, and Bahi forgets the number and its access token. Messages that still arrive are ignored.
+  - **Meta app details:** you choose whether to keep them (to connect again with one tap) or forget them too.
+  - **What stays:** chats already in the inbox, and the WhatsApp Business app on your phone.
+
 ## 5.0.6 (9 December 2026)
 
 - **Customer links in Hindi:** customers tap **हिन्दी** at the top of their page.
