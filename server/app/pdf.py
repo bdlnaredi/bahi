@@ -495,11 +495,13 @@ def invoice_pdf(d):
     einv = bool(X.get("irn") or X.get("ack_no")) and not X.get("irn_cancelled")
     if einv:
         # like Tally's e-invoice print: title, IRN / Ack No. / Ack Date on the left, signed QR code on the right
-        qs = 118
+        # compact, so a full invoice still fits on one page: the QR (scannable at this size) beside the IRN lines,
+        # which start right under the title
+        qs = 92
         p.text(L + (R - L - qs) / 2, y, title, 12, "B", "center")
         p.text(R - qs / 2, y, "e-Invoice", 8.5, "B", "center")
-        qr_ok = bool(X.get("qr")) and p.qr(R - qs, y - 8 - qs, qs, X["qr"])
-        yy = y - 8 - qs + 52
+        qr_ok = bool(X.get("qr")) and p.qr(R - qs, y - 6 - qs, qs, X["qr"])
+        yy = y - 30
         irn = X.get("irn", "")
         for lab, val in (("IRN", irn), ("Ack No.", X.get("ack_no", "")), ("Ack Date", tdate(X.get("ack_date", "")) if X.get("ack_date") else "")):
             if not val:
@@ -510,9 +512,7 @@ def invoice_pdf(d):
                 p.text(L + 58, yy, ln, 8.5, "B")
                 yy -= 11
             yy -= 1
-        if not qr_ok and X.get("qr") is None:
-            pass
-        y = y - 8 - qs - 6
+        y = min(y - 6 - qs, yy + 4) - 6
     else:
         p.text(PDF.W / 2, y, title, 12, "B", "center")
     top = y - 8
@@ -885,7 +885,7 @@ def invoice_pdf(d):
         p.text(half + 86, bottom_y + 20, fit(U["vpa"], 7.5, R - half - 170), 7.5)
     room = (sig_top - 16) - (bottom_y + 16)
     if sg and room > 14:
-        p.photo(sg, R - 6, bottom_y + 16, min(160, R - half - (100 if U else 12)), min(room, 56), "right")
+        p.photo(sg, R - 6, bottom_y + 16, min(160, R - half - (190 if U else 12)), min(room, 56), "right")
     p.text(R - 4, bottom_y + 6, "Authorised Signatory", 8, "R", "right")
     p.line(L, top2, L, bottom_y, 0.6)
     p.line(R, top2, R, bottom_y, 0.6)

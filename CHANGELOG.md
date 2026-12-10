@@ -2,6 +2,11 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.8 (10 December 2026)
+
+- **e-Invoice PDFs fit on one page again.** The e-invoice header (IRN, Ack No., Ack Date and the signed QR code) is now compact, so the footer no longer spills onto a second page. That footer is the declaration, bank details, UPI code and signature. An invoice with an e-way bill still gets its e-Way Bill page, as before.
+- The signature on an invoice no longer covers the "Scan to pay with UPI" text.
+
 ## 5.0.7 (10 December 2026)
 
 - **Disconnect WhatsApp** (Settings → WhatsApp statement bot):
