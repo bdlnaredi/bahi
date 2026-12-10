@@ -7,7 +7,7 @@ Pillow's text layout) and placed as a sharp high-resolution stencil, so it print
 import os
 import re
 import zlib
-from datetime import date
+from datetime import date, datetime
 from functools import lru_cache
 
 FONT_DIR = os.path.join(os.path.dirname(__file__), "fonts")
@@ -277,6 +277,20 @@ class PDF:
         self.images.append((n, n, bytes(data)))
         self.page_imgs[-1].append(k)
         self.cur.append(b"q 0 0 0 rg %.3f 0 0 %.3f %.3f %.3f cm /Im%d Do Q" % (size, size, x, y, k))
+        return True
+
+    def barcode(self, x, y, w, h, data):
+        """A Code 128 barcode (the kind on e-way bills) with its bottom-left corner at (x, y), at most w wide."""
+        mods = code128(data)
+        if not mods:
+            return False
+        unit = w / sum(mods)
+        ops, pos = [], x
+        for i, m in enumerate(mods):
+            if i % 2 == 0:                                   # bars and spaces alternate, starting with a bar
+                ops.append(b"%.3f %.2f %.3f %.2f re" % (pos, y, m * unit, h))
+            pos += m * unit
+        self.cur.append(b"q 0 0 0 rg " + b" ".join(ops) + b" f Q")
         return True
 
     def photo(self, img, x, y, max_w, max_h, align="left"):
@@ -900,6 +914,54 @@ def invoice_pdf(d):
     return p.output(V.get("footer") or "This is a Computer Generated Invoice")
 
 
+_C128 = ("212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 "
+         "113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 "
+         "212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 "
+         "113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 "
+         "314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 "
+         "241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 "
+         "214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 "
+         "211232 2331112").split()
+
+
+def code128(data):
+    """Bar and space widths (in modules, quiet zones included) for Code 128: set C for an even run of digits
+    (an e-way bill number), set B otherwise."""
+    data = str(data or "")
+    if not data:
+        return []
+    if data.isdigit() and len(data) % 2 == 0:
+        codes = [105] + [int(data[i:i + 2]) for i in range(0, len(data), 2)]
+    elif all(32 <= ord(c) < 127 for c in data):
+        codes = [104] + [ord(c) - 32 for c in data]
+    else:
+        return []
+    check = (codes[0] + sum(i * c for i, c in enumerate(codes[1:], 1))) % 103
+    out = []
+    for c in codes + [check, 106]:
+        out += [int(ch) for ch in _C128[c]]
+    return out
+
+
+def ewb_qr_text(X, gstin):
+    """What the official e-way bill print's QR code holds: e-way bill no./generator's GSTIN/generated date and time."""
+    gen = str(X.get("ewb_generated") or "").strip()
+    when = gen
+    for fmt in ("%d-%b-%Y %I:%M:%S %p", "%d-%b-%Y %I:%M %p", "%d-%b-%Y %H:%M:%S", "%d-%b-%Y %H:%M", "%Y-%m-%d %H:%M:%S",
+                "%d/%m/%Y %I:%M:%S %p", "%d-%b-%y %I:%M %p", "%d-%b-%y %I:%M:%S %p"):
+        try:
+            when = datetime.strptime(gen, fmt).strftime("%d/%m/%Y %I:%M:%S %p")
+            break
+        except ValueError:
+            pass
+    if not gen and X.get("ewb_date"):
+        try:
+            when = datetime.strptime(X["ewb_date"], "%Y-%m-%d").strftime("%d/%m/%Y")
+        except ValueError:
+            when = X["ewb_date"]
+    return "/".join(x for x in (str(X.get("ewb_no", "")).strip(), gstin, when) if x)
+
+
 def _eway_page(p, d, X, pname, pgst, pstate, ship_addr):
     """A second page laid out like the e-Way Bill Tally prints with the invoice."""
     V, C = d["voucher"], d.get("company_info") or {}
@@ -908,9 +970,13 @@ def _eway_page(p, d, X, pname, pgst, pstate, ship_addr):
     y = PDF.H - 48
     p.text(PDF.W / 2, y, "e-Way Bill", 13, "B", "center")
     p.line(PDF.W / 2 - 36, y - 3, PDF.W / 2 + 36, y - 3, 0.8)
-    y -= 26
     # inward (a purchase, or goods coming back on a credit note): the party sends the goods to this company
     inward = V.get("base") in ("Purchase", "Credit Note")
+    # the QR code officers scan, top right, as on the official print
+    gen_by = (pgst or C.get("gstin", "")) if inward else C.get("gstin", "")
+    top_y = y
+    has_qr = bool(X.get("ewb_no")) and p.qr(R - 78, y - 84, 78, ewb_qr_text(X, gen_by))
+    y -= 26
     doc = X.get("ewb_doc_type") or {"Sales": "Tax Invoice", "Credit Note": "Credit Note", "Debit Note": "Debit Note",
                                      "Purchase": "Tax Invoice"}.get(V.get("base"), V.get("vtype") or "Tax Invoice")
     num = (V.get("reference") or V["number"]) if V.get("base") == "Purchase" else V["number"]
@@ -923,9 +989,11 @@ def _eway_page(p, d, X, pname, pgst, pstate, ship_addr):
             continue
         p.text(L, y, lab, 8.5)
         p.text(L + 44, y, ":", 8.5)
-        p.text(L + 52, y, val, whole(val, 8.5, R - L - 52, True), "B")
+        p.text(L + 52, y, val, whole(val, 8.5, R - L - 52 - (90 if has_qr else 0), True), "B")
         y -= 13
     y -= 8
+    if has_qr:
+        y = min(y, top_y - 94)
 
     def section(y, title):
         p.line(L, y, R, y, 0.6)
@@ -1049,6 +1117,11 @@ def _eway_page(p, d, X, pname, pgst, pstate, ship_addr):
     kv(c2, y, "From", X.get("ewb_from_place", "") or ((ship_addr or [""])[-1] if inward else (C.get("address") or [""])[-1]), 30)
     y -= 10
     p.line(L, y, R, y, 0.6)
+    # the e-way bill number as a barcode, under the details, as on the official print
+    if X.get("ewb_no") and y > 120:
+        ewb = str(X["ewb_no"]).strip()
+        if p.barcode(PDF.W / 2 - 90, y - 52, 180, 38, ewb):
+            p.text(PDF.W / 2, y - 64, ewb, 9, "B", "center")
 
 
 # ---------------------------------------------------------------- Receipt / Payment / Journal

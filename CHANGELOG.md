@@ -2,6 +2,10 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.10 (10 December 2026)
+
+- **e-Way Bill page:** now has the QR code at the top right, as on the official print (e-way bill number, the generator's GSTIN and the generation date and time), and the e-way bill number as a barcode at the bottom.
+
 ## 5.0.9 (10 December 2026)
 
 - **Choose whether invoices print the consignee** (Settings → Logo and signature → Consignee (Ship to) on invoices):
