@@ -2,6 +2,14 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.13 (12 December 2026)
+
+- **Settings → PDF settings**, like Livekeeping's PDF configuration, per company:
+  - **Thermal invoices:** 3 inch (80 mm) or 2 inch (58 mm) receipt-printer bills for sales invoices, credit notes, quotations, sales orders and delivery notes (e-invoices stay on A4). **Other format** on a voucher opens it as A4, 3 inch or 2 inch for one print.
+  - **Ledger PDF switches:** opening and closing balance, running balance column, narration, voucher type and number, items, bill-wise details, company contact and email.
+  - **Outstanding PDF:** a new pending-bills PDF from Receivables and Payables (all parties, or one party's bills), with a choice of columns and of how overdue days are counted.
+  - **PDF header:** your own title for each kind of voucher.
+
 ## 5.0.12 (12 December 2026)
 
 - **On a computer, Bahi now looks like Livekeeping's web app:** a dark menu on the left with groups that open (Sales, Purchase, Cash & Bank, Items, GST, Reports, My Entries ...), Create Vouchers at the top, and a white top bar with the company, when it last synced, a search box and your account. The phone layout is unchanged.

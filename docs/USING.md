@@ -338,6 +338,15 @@ Meta asks for all three before it approves the WhatsApp app. Paste them in your 
 
 **Consignee (Ship to) on invoices**, in the same settings: **Always** (as Tally prints it), **Only when different from the buyer** (just the buyer, unless the goods go to another party or address), or **Never** (only the buyer). The e-Way Bill page still shows where the goods go.
 
+## PDF settings
+
+**Settings → PDF settings** (owner only, for the company showing now), like Livekeeping's PDF configuration:
+
+- **Invoice format:** A4 (the default), **3 inch thermal** (80 mm receipt-printer roll) or **2 inch thermal** (58 mm). Thermal is one long narrow bill with your name, address, GSTIN, bill number, party, each item with quantity, rate and amount, taxes, the total in figures and words, and the UPI QR when set. It's used for sales invoices, credit notes, quotations, sales orders and delivery notes; bills with an e-invoice always print on A4 with their signed QR. On any of these vouchers, **Other format** opens the PDF as A4, 3 inch or 2 inch for one print.
+- **Ledger PDF:** switches for opening balance, closing balance, a running balance column, narration, voucher type, voucher number, the items on each voucher, bill-wise details (New Ref / Agst Ref), and the company's contact number and email in the header. They apply to every statement PDF: ledgers, WhatsApp shares, customer links and the statement bot. With the opening balance switched off, the closing balance still shows the true balance.
+- **Outstanding PDF:** the pending-bills PDF (**View PDF** on Receivables and Payables for everyone, or the PDF button on a party's row for their bills). Choose the columns (date, ref. no., due on, overdue days) and how the days are counted: days past the due date, bill age, or days left till the due date.
+- **PDF header:** your own title for each kind of voucher, for example "Tax Sales" instead of "Tax Invoice". Leave empty for the usual title.
+
 ## Interest on a party's ledger
 
 Open a customer's or supplier's ledger and tap **Interest**. The switch turns interest on or off for that ledger; **Interest parameters** set how it's worked out, with Tally's own choices:

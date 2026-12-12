@@ -501,7 +501,7 @@ def invoice_pdf(d):
     P = d.get("party") or {}
     base = V.get("base") or V["vtype"]
     tax_lines = [l for l in d["lines"] if l["kind"] == "tax"]
-    title = V.get("title") or {"Credit Note": "Credit Note", "Debit Note": "Debit Note", "Purchase": "Purchase Invoice"}.get(
+    title = (_print_opts(d).get("headers") or {}).get(base) or V.get("title") or {"Credit Note": "Credit Note", "Debit Note": "Debit Note", "Purchase": "Purchase Invoice"}.get(
         base, "Tax Invoice" if tax_lines else "Invoice")
     p = PDF()
     L, R = 28, PDF.W - 28
@@ -1142,7 +1142,7 @@ def _brand(d, kind):
         return None
 
 
-def _company_header(p, d, y):
+def _company_header(p, d, y, contact=False, email=True):
     C = d.get("company_info") or {}
     p.photo(_brand(d, "logo"), 36, y - 46, 110, 56)
     p.text(PDF.W / 2, y, d["company"], 12, "B", "center")
@@ -1150,7 +1150,8 @@ def _company_header(p, d, y):
         y -= 10
         p.text(PDF.W / 2, y, a, 8, "R", "center")
     extra = [x for x in (C.get("state") and f"State Name : {C['state']}" + (f", Code : {C['gstin'][:2]}" if C.get("gstin") else ""),
-                         C.get("gstin") and f"GSTIN/UIN: {C['gstin']}", C.get("email") and f"E-Mail : {C['email']}") if x]
+                         C.get("gstin") and f"GSTIN/UIN: {C['gstin']}", email and C.get("email") and f"E-Mail : {C['email']}",
+                         contact and C.get("phone") and f"Contact : {C['phone']}") if x]
     for e in extra:
         y -= 10
         p.text(PDF.W / 2, y, e, 8, "R", "center")
@@ -1164,7 +1165,7 @@ def accounting_pdf(d):
     L, R = 48, PDF.W - 48
     y = _company_header(p, d, PDF.H - 48)
     y -= 26
-    title = f"{base} Voucher" if base in ("Receipt", "Payment", "Contra", "Journal") else V["vtype"]
+    title = (_print_opts(d).get("headers") or {}).get(base) or (f"{base} Voucher" if base in ("Receipt", "Payment", "Contra", "Journal") else V["vtype"])
     p.text(PDF.W / 2, y, title, 11, "B", "center")
     y -= 22
     p.text(L, y, "No. :", 8.5)
@@ -1245,8 +1246,13 @@ def accounting_pdf(d):
     return p.output()
 
 
-def voucher_pdf(d):
+def voucher_pdf(d, fmt=None):
     base = d["voucher"].get("base") or d["voucher"]["vtype"]
+    X = d["voucher"].get("extra") or {}
+    fmt = fmt or _print_opts(d).get("template") or "a4"
+    # a receipt-printer roll for sales-side bills; an e-invoice always prints on A4 with its signed QR
+    if fmt in ("80", "58") and base in THERMAL_BASES and not (X.get("irn") and not X.get("irn_cancelled")):
+        return thermal_pdf(d, fmt)
     if d["items"] or base in ("Sales", "Purchase", "Credit Note", "Debit Note", "Quotation"):
         return invoice_pdf(d)
     return accounting_pdf(d)
@@ -1272,18 +1278,55 @@ def hi_vtype(v):
     return out
 
 
+def _ledger_detail(d, ids, items, bills):
+    """Items and bill references of the vouchers on a statement, for the "Show inventory" and "Bill-wise details"
+    switches: {voucher id: [lines]}."""
+    out = {}
+    if not ids or not (items or bills):
+        return out
+    try:
+        import store
+        led = d["ledger"]["name"]
+        with store.conn() as c:
+            for i in range(0, len(ids), 500):
+                chunk = ids[i:i + 500]
+                qm = ",".join("?" * len(chunk))
+                if items:
+                    for r in c.execute(f"SELECT voucher_id, item, qty, unit, rate, amount FROM vitem WHERE voucher_id IN ({qm}) ORDER BY rowid", chunk):
+                        q = abs(r["qty"] or 0)
+                        out.setdefault(r["voucher_id"], []).append(
+                            f"{r['item']}  {q:g} {r['unit'] or ''} x {inr(r['rate'] or 0)} = {inr(abs(r['amount'] or 0))}")
+                if bills:
+                    for r in c.execute(f"SELECT voucher_id, name, btype, amount FROM vbill WHERE voucher_id IN ({qm}) AND ledger=? ORDER BY rowid",
+                                       chunk + [led]):
+                        if r["name"]:
+                            out.setdefault(r["voucher_id"], []).append(f"{r['btype'] or 'Ref'} {r['name']}  {inr(abs(r['amount'] or 0))}")
+    except Exception:
+        pass
+    return out
+
+
 def ledger_pdf(d, lang="en"):
     T = (lambda k: HI_LABELS.get(k, k)) if lang == "hi" else (lambda k: k)
     VT = hi_vtype if lang == "hi" else (lambda v: v)
+    O = {"narration": True, "opening": True, "closing": True, "vno": True, "vtype": True, "balance": False,
+         "items": False, "bills": False, "contact": True, "email": True, **(_print_opts(d).get("ledger") or {})}
     Lg = d["ledger"]
     X = Lg.get("extra") or {}
     p = PDF()
     L, R = 36, PDF.W - 36
-    cx = {"date": L, "part": L + 52, "type": 318, "no": 382, "dr": 480, "cr": R}
-    page = [1]
+    # columns from the right: running balance (if shown), credit, debit; then voucher no. and type (if shown)
+    bal_x = R if O["balance"] else None
+    cr_x = R - 84 if O["balance"] else R
+    dr_x = cr_x - 80
+    no_x = dr_x - 98 if O["vno"] else None
+    type_x = ((no_x if O["vno"] else dr_x - 76) - 64) if O["vtype"] else None
+    part_end = type_x or no_x or (dr_x - 70)
+    cx = {"date": L, "part": L + 52, "type": type_x, "no": no_x, "dr": dr_x, "cr": cr_x, "bal": bal_x}
+    detail = _ledger_detail(d, [e["id"] for e in d["entries"] if e.get("id")], O["items"], O["bills"])
 
     def header(first):
-        y = _company_header(p, d, PDF.H - 40)
+        y = _company_header(p, d, PDF.H - 40, O["contact"], O["email"])
         y -= 22
         p.text(PDF.W / 2, y, Lg["name"], 11, "B", "center")
         y -= 11
@@ -1297,8 +1340,9 @@ def ledger_pdf(d, lang="en"):
         p.line(L, y, R, y, 0.6)
         y -= 11
         for k, lab, al in (("date", "Date", "left"), ("part", "Particulars", "left"), ("type", "Vch Type", "left"),
-                           ("no", "Vch No.", "left"), ("dr", "Debit", "right"), ("cr", "Credit", "right")):
-            p.text(cx[k], y, T(lab), 8.5, "I" if k in ("dr", "cr") and lang != "hi" else "R", al)
+                           ("no", "Vch No.", "left"), ("dr", "Debit", "right"), ("cr", "Credit", "right"), ("bal", "Balance", "right")):
+            if cx[k] is not None:
+                p.text(cx[k], y, T(lab), 8.5, "I" if k in ("dr", "cr", "bal") and lang != "hi" else "R", al)
         y -= 5
         p.line(L, y, R, y, 0.6)
         return y - 13
@@ -1306,63 +1350,82 @@ def ledger_pdf(d, lang="en"):
     y = header(True)
     dr_tot = cr_tot = 0.0
 
-    def row(y, dt, toby, part, vtype, vno, amt, narr="", bold=False):
+    def dc(n):
+        return f"{inr(abs(n))} {'Dr' if n > 0.005 else 'Cr' if n < -0.005 else ''}".strip()
+
+    def row(y, dt, toby, part, vtype, vno, amt, narr="", bold=False, bal=None, extra=()):
         nonlocal dr_tot, cr_tot
         if dt:
             p.text(cx["date"], y, dt, 8.5)
         if toby:
             p.text(cx["part"], y, toby, 8.5)
-        p.text(cx["part"] + 16, y, fit(part, 9, cx["type"] - cx["part"] - 22, True), 9, "B")
-        p.text(cx["type"], y, fit(vtype, 8.5, cx["no"] - cx["type"] - 4), 8.5)
-        p.text(cx["no"], y, vno, whole(vno, 8.5, cx["dr"] - cx["no"] - 60), "R")
+        p.text(cx["part"] + 16, y, fit(part, 9, part_end - cx["part"] - 22, True), 9, "B")
+        if cx["type"] is not None:
+            p.text(cx["type"], y, fit(vtype, 8.5, (cx["no"] or cx["dr"] - 76) - cx["type"] - 4), 8.5)
+        if cx["no"] is not None:
+            p.text(cx["no"], y, vno, whole(vno, 8.5, cx["dr"] - cx["no"] - 60), "R")
         if amt > 0:
             p.text(cx["dr"], y, inr(amt), 8.5, "B" if bold else "R", "right")
             dr_tot += amt
         elif amt < 0:
             p.text(cx["cr"], y, inr(-amt), 8.5, "B" if bold else "R", "right")
             cr_tot -= amt
+        if cx["bal"] is not None and bal is not None:
+            p.text(cx["bal"], y, dc(bal), 8, "R", "right")
         y -= 12
+        lines = list(extra)
         if narr:
-            for ln in wrap(narr.replace("\r", " ").replace("\n", " "), 7.5, cx["type"] - cx["part"] - 22)[:3]:
-                p.text(cx["part"] + 16, y + 2, ln, 7.5, "I", color=GREY)
-                y -= 9
+            lines += wrap(narr.replace("\r", " ").replace("\n", " "), 7.5, part_end - cx["part"] - 22)[:3]
+        for ln in lines:
+            p.text(cx["part"] + 16, y + 2, fit(ln, 7.5, (cx["dr"] - 70) - cx["part"] - 16), 7.5, "I", color=GREY)
+            y -= 9
+        if lines:
             y -= 2
         return y
 
-    if abs(d["opening"]) > 0.005:
-        y = row(y, tdate(d["from"]), "", T("Opening Balance"), "", "", d["opening"], bold=True)
+    opening = d["opening"] if abs(d["opening"]) > 0.005 else 0
+    if opening and O["opening"]:
+        y = row(y, tdate(d["from"]), "", T("Opening Balance"), "", "", opening, bold=True, bal=opening)
     for e in d["entries"]:
-        if y < 70:
+        ex = detail.get(e.get("id"), [])
+        need = 12 + 9 * (len(ex) + (3 if O["narration"] and e.get("narration") else 0))
+        if y < 60 + need:
             p.text(R, y - 4, T("Continued..."), 7.5, "R" if lang == "hi" else "I", "right")
             p.new_page()
             y = header(False)
         a = e["amount"]
         y = row(y, tdate(e["date"]), ("To" if a > 0 else "By") if lang != "hi" else "", e.get("against") or VT(e["vtype"]), VT(e["vtype"]),
-                e["number"], a, e.get("narration") or "")
+                e["number"], a, (e.get("narration") or "") if O["narration"] else "", bal=e.get("balance"), extra=ex)
     if y < 110:
         p.new_page()
         y = header(False)
     y += 4
-    p.line(cx["dr"] - 70, y, R, y, 0.5)
+    p.line(cx["dr"] - 70, y, cx["cr"], y, 0.5)
     y -= 11
     p.text(cx["dr"], y, inr(dr_tot), 8.5, "R", "right")
     p.text(cx["cr"], y, inr(cr_tot), 8.5, "R", "right")
     y -= 14
-    closing = round(dr_tot - cr_tot, 2)
-    if abs(closing) > 0.005:
-        if lang != "hi":
-            p.text(cx["part"], y, "By" if closing > 0 else "To", 8.5)
+    true_close = round(opening + sum(e["amount"] for e in d["entries"]), 2)
+    if O["closing"] and opening and not O["opening"]:
+        # the opening balance isn't printed, so the columns don't balance: show the closing balance on its own
         p.text(cx["part"] + 16, y, T("Closing Balance"), 9, "B")
-        p.text(cx["cr"] if closing > 0 else cx["dr"], y, inr(abs(closing)), 8.5, "B", "right")
-        y -= 6
-    p.line(cx["dr"] - 70, y, R, y, 0.5)
-    y -= 11
-    grand = max(dr_tot, cr_tot)
-    p.money(cx["dr"], y, grand, 8.5, True)
-    p.money(cx["cr"], y, grand, 8.5, True)
-    y -= 5
-    p.line(cx["dr"] - 70, y, R, y, 0.5)
-    p.line(cx["dr"] - 70, y - 2, R, y - 2, 0.5)
+        p.text(cx["cr"], y, dc(true_close), 8.5, "B", "right")
+    elif O["closing"]:
+        closing = round(dr_tot - cr_tot, 2)
+        if abs(closing) > 0.005:
+            if lang != "hi":
+                p.text(cx["part"], y, "By" if closing > 0 else "To", 8.5)
+            p.text(cx["part"] + 16, y, T("Closing Balance"), 9, "B")
+            p.text(cx["cr"] if closing > 0 else cx["dr"], y, inr(abs(closing)), 8.5, "B", "right")
+            y -= 6
+        p.line(cx["dr"] - 70, y, cx["cr"], y, 0.5)
+        y -= 11
+        grand = max(dr_tot, cr_tot)
+        p.money(cx["dr"], y, grand, 8.5, True)
+        p.money(cx["cr"], y, grand, 8.5, True)
+        y -= 5
+        p.line(cx["dr"] - 70, y, cx["cr"], y, 0.5)
+        p.line(cx["dr"] - 70, y - 2, cx["cr"], y - 2, 0.5)
     ic_ = d.get("interest_calc") or {}
     rows = ic_.get("rows") or []
     st = ic_.get("settings") or {}
@@ -1466,3 +1529,192 @@ def price_list_pdf(d):
             p.text(L, y, ln, 8, "I", color=GREY)
             y -= 10
     return p.output(footer="Rates are subject to change without notice.")
+
+
+# ---------------------------------------------------------------- receipt-printer (thermal) invoice
+THERMAL_BASES = ("Sales", "Credit Note", "Quotation", "Sales Order", "Delivery Note")
+
+
+def thermal_pdf(d, fmt="80"):
+    """The bill on a 3-inch (80 mm) or 2-inch (58 mm) receipt-printer roll: one long page as tall as the bill."""
+    V, C = d["voucher"], d.get("company_info") or {}
+    base = V.get("base") or V["vtype"]
+    Wd = 226.77 if fmt == "80" else 164.41
+    m = 8 if fmt == "80" else 5
+    fs = 7.5 if fmt == "80" else 6.6
+    tax_lines = [l for l in d["lines"] if l["kind"] == "tax"]
+    title = (_print_opts(d).get("headers") or {}).get(base) or V.get("title") or \
+        {"Credit Note": "Credit Note", "Sales Order": "Sales Order", "Delivery Note": "Delivery Note"}.get(base, "Tax Invoice" if tax_lines else "Bill")
+    P = d.get("party") or {}
+    X = V.get("extra") or {}
+
+    def draw(p, H):
+        L, R, cxm = m, Wd - m, Wd / 2
+        y = H - m - 10
+
+        def center(t, size, font="R"):
+            nonlocal y
+            for ln in wrap(t, size, R - L, font == "B"):
+                p.text(cxm, y, ln, size, font, "center")
+                y -= size + 2.5
+
+        def dash():
+            nonlocal y
+            y += 3
+            xx = L
+            while xx < R:
+                p.line(xx, y, min(xx + 3, R), y, 0.5)
+                xx += 5
+            y -= 9
+
+        def lr(left, right, size=fs, font="R"):
+            nonlocal y
+            rw = width(right, size, font == "B") if right else 0
+            for i, ln in enumerate(wrap(left, size, R - L - rw - 6, font == "B") or [""]):
+                p.text(L, y, ln, size, font)
+                if i == 0 and right:
+                    p.text(R, y, right, size, font, "right")
+                y -= size + 2.5
+        center(C.get("mailing_name") or d["company"], fs + 3, "B")
+        for a in _with_pin(C.get("address", []), C.get("pincode", ""))[:3]:
+            center(a, fs - .5)
+        if C.get("gstin"):
+            center(f"GSTIN: {C['gstin']}", fs - .5)
+        if C.get("phone"):
+            center(f"Ph: {C['phone']}", fs - .5)
+        y -= 3
+        center(title, fs + 1.5, "B")
+        lr(f"No: {V['number']}", tdate(V["date"]))
+        pname = X.get("buyer_name") or P.get("mailing_name") or V.get("party") or ""
+        if pname:
+            lr(f"To: {pname}", "")
+        pg = X.get("buyer_gstin") or V.get("party_gstin") or P.get("gstin")
+        if pg:
+            lr(f"GSTIN: {pg}", "")
+        if P.get("mobile"):
+            lr(f"Mobile: {P['mobile']}", "")
+        dash()
+        lr("Item", "Amount", fs, "B")
+        dash()
+        sub = 0.0
+        for it in d["items"]:
+            q = abs(it.get("qty") or 0)
+            amt = abs(it.get("amount") or 0)
+            sub += amt
+            lr(it["item"], "", fs, "B")
+            lr(f"  {q:g} {it.get('unit') or ''} x {inr(it.get('rate') or 0)}" + (f" (-{it['disc']:g}%)" if it.get("disc") else ""), inr(amt))
+        dash()
+        if d["items"]:
+            lr("Sub total", inr(sub))
+        for l in d["lines"]:
+            if l["kind"] in ("party", "sales") or l.get("cashbank"):
+                continue
+            nm = l["ledger"]
+            lr(nm, ("-" if l["amount"] > 0 else "") + inr(abs(l["amount"])))
+        total = abs(V.get("amount") or 0)
+        y -= 2
+        lr("TOTAL", "Rs " + inr(total), fs + 2, "B")
+        for ln in wrap(words(total), fs - 1, R - L):
+            p.text(L, y, ln, fs - 1, "I")
+            y -= fs + 1.5
+        dash()
+        U = d.get("upi")
+        if U:
+            qs = 84 if fmt == "80" else 70
+            p.qr(cxm - qs / 2, y - qs + 6, qs, U["uri"])
+            y -= qs + 2
+            center(f"Scan to pay: {U['vpa']}", fs - .5)
+        if V.get("narration"):
+            for ln in wrap(re.sub(r"\s*\(entered on phone by [^)]*\)", "", V["narration"]), fs - .5, R - L)[:3]:
+                center(ln, fs - .5)
+        center("Thank you!", fs + .5, "B")
+        return y
+
+    probe = PDF()
+    probe.W, probe.H = Wd, 6000
+    end = draw(probe, 6000)
+    p = PDF()
+    p.W, p.H = Wd, max(200, 6000 - end + m + 4)
+    draw(p, p.H)
+    return p.output()
+
+
+# ---------------------------------------------------------------- outstanding statement
+def outstanding_pdf(d):
+    """Pending bills of one party (or every party's totals), in the columns chosen under Settings → PDF settings."""
+    O = {"date": True, "ref": True, "due": True, "overdue": True, "mode": "overdue", **(_print_opts(d).get("outstanding") or {})}
+    p = PDF()
+    L, R = 36, PDF.W - 36
+    rec = d["kind"] == "receivable"
+    head = {"overdue": "Overdue by (days)", "age": "Bill age (days)", "left": "Days left till due"}[O["mode"]]
+
+    def days(b):
+        if O["mode"] == "age":
+            return b.get("age")
+        if O["mode"] == "left":
+            o = b.get("overdue")
+            return None if o is None else (-o if o < 0 else 0)
+        o = b.get("overdue")
+        return o if o and o > 0 else 0
+
+    def top():
+        y = _company_header(p, d, PDF.H - 40)
+        y -= 22
+        p.text(PDF.W / 2, y, d.get("party") or ("Receivables" if rec else "Payables"), 11, "B", "center")
+        y -= 11
+        p.text(PDF.W / 2, y, ("Pending bills" if d.get("party") else "Outstanding by party") + f" as on {tdate(d['as_on'])}", 8.5, "R", "center")
+        y -= 14
+        p.line(L, y, R, y, 0.6)
+        return y - 11
+
+    y = top()
+    if d.get("party"):
+        cols = [("date", "Date", L, "left"), ("ref", "Ref. No.", L + 66, "left"), ("due", "Due on", L + 200, "left"),
+                ("overdue", head, L + 360, "right"), ("amt", "Pending amount", R, "right")]
+        cols = [c for c in cols if c[0] == "amt" or O.get(c[0])]
+
+        def chead(y):
+            for k, lab, x, al in cols:
+                p.text(x, y, lab, 8.5, "B", al)
+            y -= 5
+            p.line(L, y, R, y, 0.5)
+            return y - 12
+        y = chead(y)
+        tot = 0.0
+        for b in d["bills"]:
+            if y < 70:
+                p.text(R, y - 4, "Continued...", 7.5, "I", "right")
+                p.new_page()
+                y = chead(PDF.H - 50)
+            vals = {"date": tdate(b.get("date")) if b.get("date") else "", "ref": b.get("ref") or "On account",
+                    "due": tdate(b.get("due")) if b.get("due") else "", "overdue": "" if days(b) is None else str(days(b)),
+                    "amt": f"{inr(abs(b['amount']))} {'Dr' if (b['amount'] > 0) == rec else 'Cr'}"}
+            for k, lab, x, al in cols:
+                p.text(x, y, fit(vals[k], 8.5, 130) if k == "ref" else vals[k], 8.5, "R", al)
+            tot += b["amount"]
+            y -= 12
+    else:
+        def chead(y):
+            for lab, x, al in (("Party", L, "left"), ("Bills", L + 300, "right"), ("Overdue", L + 400, "right"), ("Outstanding", R, "right")):
+                p.text(x, y, lab, 8.5, "B", al)
+            y -= 5
+            p.line(L, y, R, y, 0.5)
+            return y - 12
+        y = chead(y)
+        tot = 0.0
+        for r in d["parties"]:
+            if y < 70:
+                p.new_page()
+                y = chead(PDF.H - 50)
+            p.text(L, y, fit(r["name"], 8.5, 250), 8.5)
+            p.text(L + 300, y, str(r["bills"]), 8.5, "R", "right")
+            p.text(L + 400, y, inr(r["overdue"]) if r["overdue"] > 0.5 else "-", 8.5, "R", "right")
+            p.text(R, y, inr(r["amount"]), 8.5, "R", "right")
+            tot += r["amount"]
+            y -= 12
+    y += 4
+    p.line(R - 120, y, R, y, 0.5)
+    y -= 12
+    p.text(R - 130, y, "Total", 9, "B", "right")
+    p.text(R, y, inr(abs(tot)), 9, "B", "right")
+    return p.output()

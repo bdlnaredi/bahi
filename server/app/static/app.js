@@ -2870,6 +2870,7 @@ async function vVoucher(id) {
       <div class="actions" style="padding:12px 0 0"><button class="btn primary" id="vpdf">${ICON.share}Share PDF</button>
         <button class="btn" id="vprint">${ICON.print}Print</button>
         <a class="btn" href="/api/c/${S.cid}/voucher_pdf/${id}" target="_blank" rel="noopener">${ICON.view}View PDF</a>
+        ${["Sales", "Credit Note", "Sales Order", "Delivery Note"].includes(V.base) ? `<button class="btn" id="vfmt">${ICON.print}Other format</button>` : ""}
         ${V.party ? `<a class="btn" href="#/ledger/${enc(V.party)}">Party ledger</a>` : ""}
         ${d.email && d.email.ready && !V.status ? `<button class="btn" id="vmail">${ICON.mail}Email</button>` : ""}
         ${V.base === "Receipt" && V.party ? `<a class="btn wa" href="https://wa.me/${digits(P?.mobile || P?.phone)}?text=${enc(`Dear ${V.party}, we have received your payment of ${rupees(Math.abs(V.amount))} on ${fdate(V.date)} (receipt no. ${V.number}). Thank you!\n${S.companies.find((c) => c.id === S.cid)?.name || ""}`)}" target="_blank" rel="noopener">${ICON.wa}Say thank you</a>` : ""}</div>
@@ -2897,6 +2898,8 @@ async function vVoucher(id) {
     ${!V.balanced ? '<p class="note warn">This voucher\'s debits and credits did not match when it was synced.</p>' : ""}`;
   $("#vpdf").onclick = () => sharePdf(`/api/c/${S.cid}/voucher_pdf/${id}`, `${V.vtype} ${V.number}`, V.party, V.base === "Sales");
   $("#vprint").onclick = () => printPdf(`/api/c/${S.cid}/voucher_pdf/${id}`, `${V.vtype} ${V.number}`);
+  if ($("#vfmt")) $("#vfmt").onclick = () => moreSheet("Open the PDF as", [["a4", "A4 page"], ["80", "3 inch thermal (80 mm roll)"], ["58", "2 inch thermal (58 mm roll)"]].map(([f, l]) =>
+    ({ label: l, icon: ICON.print, href: `/api/c/${S.cid}/voucher_pdf/${id}?fmt=${f}`, blank: true })));
   const vm = $("#vmail");
   if (vm) vm.onclick = async () => {
     // to the party's address (from their customer link or Tally); without one, ask and keep it for next time
@@ -3453,6 +3456,47 @@ async function bizpageSection() {
 }
 
 /* the company's logo and the signatory's signature, printed on Bahi's PDFs */
+/* Settings → PDF settings: the invoice format (A4 or a receipt-printer roll), what the ledger and outstanding
+   statements show, and the title printed on each kind of voucher. Per company, like Livekeeping's PDF Configuration. */
+const LEDGER_SW = [["opening", "Opening balance"], ["closing", "Closing balance"], ["balance", "Running balance column"], ["narration", "Narration"],
+  ["vtype", "Voucher type"], ["vno", "Voucher number"], ["items", "Items (inventory)"], ["bills", "Bill-wise details"], ["contact", "Company contact number"], ["email", "Company email"]];
+const OUT_SW = [["date", "Date"], ["ref", "Ref. no."], ["due", "Due on"], ["overdue", "Overdue days"]];
+const HEADS = [["Sales", "Tax Invoice"], ["Sales Order", "Sales Order"], ["Purchase", "Purchase Invoice"], ["Credit Note", "Credit Note"], ["Receipt", "Receipt Voucher"],
+  ["Purchase Order", "Purchase Order"], ["Payment", "Payment Voucher"], ["Journal", "Journal Voucher"], ["Debit Note", "Debit Note"], ["Quotation", "Quotation"],
+  ["Contra", "Contra Voucher"], ["Delivery Note", "Delivery Note"], ["Receipt Note", "Receipt Note"]];
+async function pdfSetSection() {
+  const el = $("#pdsec"); if (!el) return;
+  if (!S.cid) { el.innerHTML = '<div class="block-title">PDF settings</div><div class="info">Available after the first sync from Tally.</div>'; return; }
+  const c = S.companies.find((x) => x.id === S.cid) || {};
+  const o = (await api(`/api/brand?cid=${S.cid}`)).opts || {};
+  const L = o.ledger || {}, O = o.outstanding || {}, H = o.headers || {};
+  const sw = (grp, k, t, on) => `<label class="pdsw"><span>${t}</span><span class="switch"><input type="checkbox" data-g="${grp}" data-k="${k}" ${on ? "checked" : ""}><span></span></span></label>`;
+  el.innerHTML = `<div class="block-title"><span>PDF settings</span><span>${h(c.name || "")}</span></div>
+    <div class="info">How the PDFs Bahi makes for this company look. Tally's own prints aren't changed.</div>
+    <div class="brbox"><div class="brh"><b>Invoice format</b></div>
+      <div class="gpseg" role="radiogroup" aria-label="Invoice format" style="margin:8px 0">${[["a4", "A4 (default)"], ["80", "3 inch thermal"], ["58", "2 inch thermal"]].map(([k, t]) =>
+        `<button type="button" class="chip ${o.template === k ? "on" : ""}" role="radio" aria-checked="${o.template === k}" data-tpl="${k}">${t}</button>`).join("")}</div>
+      <p class="hint" style="margin:0">Thermal is a long narrow bill for a receipt printer roll (80 mm or 58 mm), used for sales invoices, credit notes, quotations, sales orders and delivery notes. Bills with an e-invoice always print on A4 with their QR code. On a voucher, <b>Other format</b> opens it in another format for one print.</p></div>
+    <div class="brbox"><div class="brh"><b>Ledger PDF</b></div><div class="pdgrid">${LEDGER_SW.map(([k, t]) => sw("ledger", k, t, L[k])).join("")}</div>
+      <p class="hint" style="margin:6px 0 0">Used for statement PDFs everywhere: ledgers, WhatsApp shares, customer links and the statement bot.</p></div>
+    <div class="brbox"><div class="brh"><b>Outstanding PDF</b></div><div class="pdgrid">${OUT_SW.map(([k, t]) => sw("outstanding", k, t, O[k])).join("")}</div>
+      <div class="pdmode" role="radiogroup" aria-label="Overdue days">${[["overdue", "Days past the due date"], ["age", "Bill age (days since the bill)"], ["left", "Days left till the due date"]].map(([k, t]) =>
+        `<label><input type="radio" name="pdmode" value="${k}" ${O.mode === k ? "checked" : ""}> ${t}</label>`).join("")}</div>
+      <p class="hint" style="margin:6px 0 0">The pending-bills PDF from Receivables and Payables.</p></div>
+    <div class="brbox"><div class="brh"><b>PDF header</b></div><p class="hint" style="margin:4px 0 8px">The title printed at the top of each kind of voucher. Leave empty for the usual title.</p>
+      <div class="pdheads">${HEADS.map(([k, def]) => `<label>${k}<input data-head="${h(k)}" maxlength="40" value="${h(H[k] || "")}" placeholder="${h(def)}"></label>`).join("")}</div></div>
+    <div class="actions" style="padding:0 14px 14px"><button class="btn primary" id="pdsave">Save</button><a class="btn" href="${cpath("outstanding_pdf", { kind: "receivable" })}" target="_blank" rel="noopener">Try outstanding PDF</a></div>`;
+  let tpl = o.template || "a4";
+  el.querySelectorAll("[data-tpl]").forEach((b) => b.onclick = () => { tpl = b.dataset.tpl; el.querySelectorAll("[data-tpl]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); }); });
+  $("#pdsave").onclick = async () => {
+    const pick = (g) => Object.fromEntries([...el.querySelectorAll(`input[data-g="${g}"]`)].map((i) => [i.dataset.k, i.checked]));
+    const body = { template: tpl, ledger: pick("ledger"), outstanding: { ...pick("outstanding"), mode: (el.querySelector("input[name=pdmode]:checked") || {}).value || "overdue" },
+      headers: Object.fromEntries([...el.querySelectorAll("[data-head]")].map((i) => [i.dataset.head, i.value.trim()])) };
+    try { await api(`/api/brand/opts?cid=${S.cid}`, { method: "POST", body: JSON.stringify(body) }); toast("Saved. New PDFs follow it."); }
+    catch (e) { toast(e.message); }
+  };
+}
+
 async function brandSection() {
   const el = $("#brsec"); if (!el) return;
   if (!S.cid) { el.innerHTML = '<div class="block-title">Logo and signature</div><div class="info">Available after the first sync from Tally.</div>'; return; }
@@ -3583,6 +3627,7 @@ const SETTINGS = [
   ]],
   ["Customers and money", [
     ["brand", "Logo and signature", "M4 5h16v14H4z M4 15l4-4 4 4 3-3 5 5 M15 9h.01"],
+    ["pdfset", "PDF settings", "M6 3h9l4 4v14H6z M14 3v5h5 M9 13h6 M9 17h4"],
     ["bizpage", "Business web page", "M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0 M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18"],
     ["upi", "UPI payments", "M7 4h11 M7 9h11 M7 4c6 0 6 9 0 9h-1l8 8"],
     ["links", "Customer links", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
@@ -3676,6 +3721,7 @@ async function vSettings(part) {
     <section class="page" id="crsec"></section>
     <section class="page" id="upisec"></section>
     <section class="page" id="brsec"></section>
+    <section class="page" id="pdsec"></section>
     <section class="page" id="wbsec"></section>
     <section class="page" id="bpsec"></section>
     <section class="page" id="emsec"></section>
@@ -3709,7 +3755,7 @@ async function vSettings(part) {
       ${c.paused && S.sync.mode !== "paused" ? '<p class="hint" style="padding:0 14px"><span class="od">Syncing is paused for this company.</span></p>' : ""}
       <p class="hint" style="padding:0 14px 14px">If the company is still open in Tally, the next sync copies it again from scratch.</p>
     </section>`).join("")}`;
-  const PART = { sync: "#syncsec", offline: "#offsec", android: "[data-sec=android]", language: "[data-sec=language]", telegram: "#tgsec", interest: "#intsec", credit: "#crsec", upi: "#upisec", brand: "#brsec", wabot: "#wbsec", bizpage: "#bpsec", email: "#emsec",
+  const PART = { sync: "#syncsec", offline: "#offsec", android: "[data-sec=android]", language: "[data-sec=language]", telegram: "#tgsec", interest: "#intsec", credit: "#crsec", upi: "#upisec", brand: "#brsec", pdfset: "#pdsec", wabot: "#wbsec", bizpage: "#bpsec", email: "#emsec",
     links: "#lnsec", staff: "#stsec", password: "[data-sec=password]", backups: "#tbsec, #bksec, #cbsec", companies: "[data-cid]" };
   const keep = PART[part] || "#syncsec";
   view.querySelectorAll(":scope > section.page").forEach((sec) => { sec.hidden = !sec.matches(keep); });
@@ -3777,6 +3823,7 @@ async function vSettings(part) {
   linksSection().catch(() => {});
   upiSection().catch(() => {});
   brandSection().catch(() => {});
+  pdfSetSection().catch(() => {});
   wabotSection().catch(() => {});
   bizpageSection().catch(() => {});
   emailSection().catch(() => {});
@@ -5503,7 +5550,7 @@ async function vOuts(kind, flt) {
   const tile = (l, v, cls = "") => `<div class="dtile ${cls}"><div class="l">${l}</div><div class="v">${rupees(v, false)}</div></div>`;
   const cnt = (k) => d.parties.filter(OUTF[k][1]).length;
   view.innerHTML = `${deskHead(rec ? "Receivables" : "Payables", `${d.parties.length} ${rec ? "customers" : "suppliers"}`,
-      `${excelBtn("outstanding", { kind })}<a class="btn" href="#/dues/${kind}">Bill-wise</a>${rec && can("dues") ? '<a class="btn primary" href="#/collect">Collect payments</a>' : ""}`)}
+      `<a class="btn" href="${cpath("outstanding_pdf", { kind })}" target="_blank" rel="noopener">${ICON.view}View PDF</a>${excelBtn("outstanding", { kind })}<a class="btn" href="#/dues/${kind}">Bill-wise</a>${rec && can("dues") ? '<a class="btn primary" href="#/collect">Collect payments</a>' : ""}`)}
     <div class="dtiles">${tile(rec ? "Total receivable" : "Total payable", d.total)}${tile("Overdue", d.overdue, "bad")}${tile("Due today", d.due_today)}${tile("Not due", d.not_due, "ok")}</div>
     <section class="page dcard"><div class="dtools"><div class="toolbar" role="group" aria-label="Show">${Object.entries(OUTF).filter(([k]) => k !== "onacc" || cnt(k)).map(([k, [l]]) =>
       `<a class="chip ${k === flt ? "on" : ""}" href="#/outs/${kind}/${k}">${l} <span class="cnt">${cnt(k)}</span></a>`).join("")}</div>
@@ -5511,7 +5558,10 @@ async function vOuts(kind, flt) {
     ${dtable([{ t: rec ? "Customer" : "Supplier" }, { t: "Outstanding", w: "150px", r: true }, { t: "Overdue", w: "150px", r: true }, { t: "Credit days", w: "105px", r: true }, { t: "Avg pay days", w: "115px", r: true }, { t: "Bills", w: "70px", r: true }, { t: "", w: "120px", cls: "acts" }],
       list.map((p) => ({ href: `#/ledger/${enc(p.name)}`, cells: [`<b>${h(p.name)}</b>${!p.mobile ? ' <span class="dwarn" title="No mobile number in Tally">No mobile</span>' : ""}`,
         rupees(p.amount), p.overdue > 0.5 ? `<span class="od">${rupees(Math.min(p.overdue, Math.max(p.amount, 0)))}</span>` : "–", p.credit_days ?? "–",
-        p.avg_days == null ? "–" : `<span class="${p.credit_days != null && p.avg_days > p.credit_days ? "od" : ""}">${p.avg_days}</span>`, p.bills, ledActs(p.name)] })),
+        p.avg_days == null ? "–" : `<span class="${p.credit_days != null && p.avg_days > p.credit_days ? "od" : ""}">${p.avg_days}</span>`, p.bills,
+        `<span class="rowacts"><button class="ra wa" data-lshare="${h(p.name)}" aria-label="Share statement on WhatsApp">${RICON.wa}</button>
+          <a class="ra pdf" href="${cpath("outstanding_pdf", { kind, name: p.name })}" target="_blank" rel="noopener" aria-label="Pending bills PDF" title="Pending bills PDF">${RICON.pdf}</a>
+          <a class="ra" href="#/ledger/${enc(p.name)}" aria-label="Open ledger">${RICON.stmt}</a></span>`] })),
       "Nobody here.")}</section>
     <p class="hint">Average pay days: how many days, on average, the ${rec ? "customer" : "supplier"} has taken to settle a bill, oldest bill first, from their ledger in Tally. In red when slower than their credit days.</p>`;
   const s = $("#outq");

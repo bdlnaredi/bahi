@@ -65,7 +65,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.12"
+APP_VERSION = "5.0.13"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -358,7 +358,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         need = {"dashboard": "accounts", "daily": "sales", "group": "accounts", "stock": "stock", "stock_item": "stock", "godowns": "stock",
                 "outstanding": "dues", "collections": "dues", "followup": "dues", "vouchers": "vouchers", "daybook": "vouchers", "vmonths": "vouchers", "vparties": "vouchers",
-                "tb": "accounts", "expenses": "accounts", "topitems": "accounts", "overview": "accounts", "lkdash": "accounts", "desk": "accounts", "desk_dues": "dues",
+                "tb": "accounts", "expenses": "accounts", "topitems": "accounts", "overview": "accounts", "lkdash": "accounts", "desk": "accounts", "desk_dues": "dues", "outstanding_pdf": "dues",
                 "pl": "accounts", "bs": "accounts", "cashbank": "accounts", "a_parties": "accounts",
                 "a_items": "accounts", "a_years": "accounts", "a_slow": "accounts", "brs": "accounts", "voucher_ids": "vouchers",
                 "duedates": "dues", "reminders": "dues", "compare": "accounts",
@@ -1046,7 +1046,7 @@ document.getElementById("a").addEventListener("change", function () {{
                 self.wfile.write(body)
                 return
             if path == "/api/brand/opts" and method == "POST":
-                return self.send_json(brand.save_opts(co["name"], json.loads(self.body(1024) or b"{}")))
+                return self.send_json(brand.save_opts(co["name"], json.loads(self.body(8192) or b"{}")))
             if method == "POST" and kind in brand.KINDS:
                 try:
                     if path == "/api/brand/remove":
@@ -1671,7 +1671,22 @@ document.getElementById("a").addEventListener("change", function () {{
             d = _with_upi(store.voucher(cid, int(arg)))
             if d:
                 v = d["voucher"]
-                return self.send_pdf(pdf.voucher_pdf(d), f"{v['vtype']} {v['number']}")
+                return self.send_pdf(pdf.voucher_pdf(d, q.get("fmt") if q.get("fmt") in ("a4", "80", "58") else None), f"{v['vtype']} {v['number']}")
+        if what == "outstanding_pdf":
+            kind = "payable" if q.get("kind") == "payable" else "receivable"
+            co = next((c for c in store.companies() if c["id"] == cid), None)
+            with store.conn() as c:
+                crow = c.execute("SELECT info FROM company WHERE id=?", (cid,)).fetchone()
+            d = {"company": co["name"], "company_info": json.loads((crow["info"] if crow else None) or "{}"), "kind": kind,
+                 "as_on": time.strftime("%Y-%m-%d")}
+            if name:
+                p_ = next((x for x in store.outstanding(cid, kind)["parties"] if x["name"] == name), None)
+                if not p_:
+                    return self.send_json({"error": "Nothing pending for this party."}, 404)
+                d.update({"party": name, "bills": sorted(p_["bills"], key=lambda b: b.get("date") or "")})
+                return self.send_pdf(pdf.outstanding_pdf(d), f"{name} outstanding")
+            d["parties"] = desk.dues(cid, kind)["parties"]
+            return self.send_pdf(pdf.outstanding_pdf(d), f"{'Receivables' if kind == 'receivable' else 'Payables'} {co['name']}")
             return self.send_json({"error": "not found"}, 404)
         if what == "export":
             r = export.build(cid, q.get("what", ""), {k: unquote(v) for k, v in q.items()})
@@ -1706,7 +1721,7 @@ document.getElementById("a").addEventListener("change", function () {{
             res = None
             if re.match(r"^[a-z_]+$", what) and what not in ("bulk", "export", "ledger_pdf", "voucher_pdf", "entry_form",
                                                                "party_bills", "entries", "entry", "brs", "partycheck", "quote_form", "quote_pdf",
-                                                               "pricelist_pdf", "statements"):
+                                                               "pricelist_pdf", "statements", "outstanding_pdf"):
                 try:
                     if self.allowed(cid, what, params, arg):
                         res = self.company_data(cid, what, arg, params)

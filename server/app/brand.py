@@ -36,24 +36,51 @@ OPTS_FILE = os.path.join(DIR, "print.json")
 CONSIGNEE = ("always", "different", "never")
 
 
-def opts(company):
+# Livekeeping-style PDF settings, per company: what the ledger statement and the outstanding statement show, the
+# title printed on each kind of voucher, and the invoice format (A4, or a 3-inch / 2-inch receipt printer roll)
+LEDGER = {"narration": True, "opening": True, "closing": True, "vno": True, "vtype": True, "balance": False,
+          "items": False, "bills": False, "contact": True, "email": True}
+OUTST = {"date": True, "ref": True, "due": True, "overdue": True}
+OUT_MODES = ("overdue", "age", "left")        # days past the due date / days since the bill date / days left till due
+HEAD_KEYS = ("Sales", "Sales Order", "Purchase", "Credit Note", "Receipt", "Purchase Order", "Payment", "Journal",
+             "Debit Note", "Quotation", "Contra", "Delivery Note", "Receipt Note")
+TEMPLATES = ("a4", "80", "58")
+
+
+def _all():
     try:
         with open(OPTS_FILE) as f:
-            o = json.load(f).get(company, {})
+            return json.load(f)
     except (OSError, ValueError):
-        o = {}
-    return {"consignee": o.get("consignee") if o.get("consignee") in CONSIGNEE else "always"}
+        return {}
+
+
+def opts(company):
+    o = _all().get(company, {})
+    led, out = o.get("ledger") or {}, o.get("outstanding") or {}
+    heads = o.get("headers") or {}
+    return {"consignee": o.get("consignee") if o.get("consignee") in CONSIGNEE else "always",
+            "ledger": {k: bool(led.get(k, v)) for k, v in LEDGER.items()},
+            "outstanding": {**{k: bool(out.get(k, v)) for k, v in OUTST.items()},
+                            "mode": out.get("mode") if out.get("mode") in OUT_MODES else "overdue"},
+            "headers": {k: str(heads[k]) for k in HEAD_KEYS if str(heads.get(k) or "").strip()},
+            "template": o.get("template") if o.get("template") in TEMPLATES else "a4"}
 
 
 def save_opts(company, data):
-    try:
-        with open(OPTS_FILE) as f:
-            allo = json.load(f)
-    except (OSError, ValueError):
-        allo = {}
+    allo = _all()
     o = allo.setdefault(company, {})
     if data.get("consignee") in CONSIGNEE:
         o["consignee"] = data["consignee"]
+    if isinstance(data.get("ledger"), dict):
+        o["ledger"] = {k: bool(data["ledger"].get(k, v)) for k, v in LEDGER.items()}
+    if isinstance(data.get("outstanding"), dict):
+        d = data["outstanding"]
+        o["outstanding"] = {**{k: bool(d.get(k, v)) for k, v in OUTST.items()}, "mode": d.get("mode") if d.get("mode") in OUT_MODES else "overdue"}
+    if isinstance(data.get("headers"), dict):
+        o["headers"] = {k: str(data["headers"].get(k) or "").strip()[:40] for k in HEAD_KEYS if str(data["headers"].get(k) or "").strip()}
+    if data.get("template") in TEMPLATES:
+        o["template"] = data["template"]
     os.makedirs(DIR, exist_ok=True)
     tmp = OPTS_FILE + ".tmp"
     with open(tmp, "w") as f:
