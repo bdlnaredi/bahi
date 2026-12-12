@@ -2,6 +2,10 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.17 (12 December 2026)
+
+- **Use your own Google app:** the steps now say to leave "Authorized JavaScript origins" empty and paste the address under "Authorized redirect URIs" (Google says "Invalid Origin" when it goes in the first box).
+
 ## 5.0.16 (12 December 2026)
 
 - **Terms of service page** at `/terms`, next to the home page, privacy policy and data deletion pages (Google asks for all three when you publish your own Google app).

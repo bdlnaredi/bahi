@@ -539,7 +539,7 @@ If a copy to Google Drive or OneDrive fails because the server had no internet a
 2. Enable the **Google Drive API** (search for it in the top bar).
 3. **Google Auth Platform → Get started:** app name Bahi, your email, Audience **External**, then Create. Then in **Branding**, give the app home page `https://your-bahi-address/about`, privacy policy `/privacy` and terms of service `/terms`, and add your domain under Authorized domains. The privacy policy says how Bahi uses the Google Drive access (only for your own backups), as Google requires.
 4. **Audience → Publish app.** While the app says "Testing", Google ends the sign-in after 7 days.
-5. **Clients → Create client → Web application**, and under Authorized redirect URIs add the address Settings shows (`https://your-bahi-address/api/cloud/google/callback`). Copy the Client ID and Client secret.
+5. **Clients → Create client → Web application**. Leave **Authorized JavaScript origins** empty (Google refuses an address with a path there: "Invalid Origin"). Under **Authorized redirect URIs** add the address Settings shows (`https://your-bahi-address/api/cloud/google/callback`). Copy the Client ID and Client secret.
 6. Paste both in Settings, **Save**, then **Sign in with Google**. Google says it hasn't verified the app: it's yours, so press Advanced, Go to Bahi, Continue.
 
 Do this from Bahi's https:// address: Google only sends you back to an https address. The backups stay in the same Drive folder, and the ones already there still show. Signing in again later from Bahi Sync switches back to rclone's shared app.
