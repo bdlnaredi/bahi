@@ -15,7 +15,7 @@ import wabot
 
 FILE = os.path.join(os.environ.get("DATA_DIR", "/data"), "bizpage.json")
 FIELDS = {"name": 120, "tagline": 160, "about": 2000, "deals": 600, "address": 300, "map": 500, "phone": 40,
-          "email": 120, "hours": 200, "gstin": 15, "since": 10, "logo_company": 200}
+          "email": 120, "hours": 200, "gstin": 15, "since": 10, "logo_company": 200, "wa_number": 20}
 _lock = threading.Lock()
 
 
@@ -27,6 +27,7 @@ def load():
         d = {}
     out = {k: str(d.get(k) or "") for k in FIELDS}
     out["holidays"] = holidays.clean(d.get("holidays"))
+    out["show_wa"] = d.get("show_wa", True) is not False      # on unless switched off
     return out
 
 
@@ -41,6 +42,8 @@ def save(data):
                 if k == "map" and v and not v.startswith("https://"):
                     raise ValueError("The map link should start with https:// (copy it from Google Maps → Share).")
                 d[k] = v
+        if "show_wa" in data:
+            d["show_wa"] = data["show_wa"] not in (False, "0", "off", "false", "", None)
         if "holidays" in data:
             d["holidays"] = holidays.clean(data["holidays"])
         os.makedirs(os.path.dirname(FILE), exist_ok=True)
@@ -54,7 +57,7 @@ def save(data):
 def settings():
     d = load()
     cos = [c["name"] for c in store.companies()]
-    return {**d, "companies": cos, "default_name": _biz()["name"],
+    return {**d, "companies": cos, "default_name": _biz()["name"], "wa_connected": re.sub(r"\D", "", wabot.load().get("number", "")),
             "upcoming": [{"date": x.isoformat(), "why": r} for x, r in holidays.upcoming(d["holidays"], 45, 8)],
             "has_logo": bool(_logo_company() and brand.has(_logo_company(), "logo"))}
 
@@ -82,7 +85,8 @@ def _biz():
         if cos:
             # the company's name without the year Tally often adds ("Demo Traders 2026-27")
             name = re.sub(r"[\s(\-–]*(FY\s*)?\d{4}\s*[-–/]\s*\d{2,4}\)?\s*$", "", cos[0]["name"], flags=re.I).strip()
-    num = re.sub(r"\D", "", s.get("number", ""))
+    # the number typed on the settings page, else the connected WhatsApp number; none when switched off
+    num = re.sub(r"\D", "", d["wa_number"] or s.get("number", "")) if d["show_wa"] else ""
     if len(num) == 10:
         num = "91" + num
     wa = f"+91 {num[2:7]} {num[7:]}" if len(num) == 12 and num.startswith("91") else ("+" + num if num else "")

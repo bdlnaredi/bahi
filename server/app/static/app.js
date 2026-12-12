@@ -3385,10 +3385,12 @@ async function bizpageSection() {
       <label>Address<textarea name="address" rows="2" maxlength="300">${h(d.address)}</textarea></label>
       <label>Google Maps link (optional)<input name="map" type="url" maxlength="500" value="${h(d.map)}" placeholder="Google Maps → Share → Copy link"></label>
       <div class="two"><label>Phone<input name="phone" type="tel" maxlength="40" value="${h(d.phone)}"></label><label>Email<input name="email" type="email" maxlength="120" value="${h(d.email)}"></label></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span id="bpwal">Show WhatsApp number on the website</span><label class="switch"><input type="checkbox" name="show_wa" ${d.show_wa ? "checked" : ""} aria-labelledby="bpwal"><span></span></label></div>
+      <label>WhatsApp number (optional)<input name="wa_number" type="tel" maxlength="20" value="${h(d.wa_number)}" placeholder="${d.wa_connected ? h("+" + d.wa_connected) + " (from connected WhatsApp)" : "e.g. 98290 12345"}"></label>
       <label>Opening hours<input name="hours" maxlength="200" value="${h(d.hours)}" placeholder="e.g. Mon to Sat, 9 am to 8 pm"></label>
       <div class="two"><label>GSTIN<input name="gstin" maxlength="15" value="${h(d.gstin)}" style="text-transform:uppercase"></label><label>Since (year)<input name="since" inputmode="numeric" maxlength="10" value="${h(d.since)}"></label></div>
       ${d.companies.length > 1 ? `<label>Logo from<select name="logo_company"><option value="">Any company with a logo</option>${d.companies.map((c) => `<option ${c === d.logo_company ? "selected" : ""}>${h(c)}</option>`).join("")}</select></label>` : ""}
-      <p class="hint" style="margin:0">${d.has_logo ? "The logo comes from Settings → Logo and signature." : 'No logo yet. Add one in <a href="#/settings/brand">Settings → Logo and signature</a> and it shows here too.'} Your WhatsApp number shows once WhatsApp is connected. Phone, email and GSTIN help Meta and Google match the page to your business.</p>
+      <p class="hint" style="margin:0">${d.has_logo ? "The logo comes from Settings → Logo and signature." : 'No logo yet. Add one in <a href="#/settings/brand">Settings → Logo and signature</a> and it shows here too.'} The WhatsApp button and number show only when the switch above is on. Leave the number empty to use your connected WhatsApp number. Phone, email and GSTIN help Meta and Google match the page to your business.</p>
       <fieldset class="hol" id="hol"><legend>Holidays</legend><div id="holbody"></div></fieldset>
       <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button></div>
       <div class="msg" id="bpmsg" role="status"></div></form>
@@ -3438,7 +3440,7 @@ async function bizpageSection() {
   $("#bpf").onsubmit = async (e) => {
     e.preventDefault();
     try {
-      await api("/api/bizpage", { method: "POST", body: JSON.stringify({ ...Object.fromEntries(new FormData(e.target)), holidays: H }) });
+      await api("/api/bizpage", { method: "POST", body: JSON.stringify({ ...Object.fromEntries(new FormData(e.target)), show_wa: e.target.show_wa.checked, holidays: H }) });
       toast("Saved."); bizpageSection().catch(fail);
     } catch (err) { $("#bpmsg").textContent = err.message; }
   };

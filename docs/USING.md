@@ -308,6 +308,7 @@ Staff need **CRM** (follow-ups, enquiries, notes, timeline) and/or **WhatsApp in
 **Settings → Business web page.** Three public pages anyone can open without logging in:
 
 - **`/about`:** a home page for your business, with your logo, name, a line about you, what you deal in, address with a map link, phone, WhatsApp, email, opening hours, GSTIN and the year you started. Use it as your website for Meta, Google or visiting cards.
+- **Show WhatsApp number on the website:** a switch in the same settings. On, the page shows a green **WhatsApp us** button and the number; off, both are hidden (the data-deletion page then just says "our business WhatsApp number"). The number is the one you type under **WhatsApp number**, or your connected WhatsApp number if you leave that empty.
 - **`/privacy`:** a privacy policy that says what Bahi keeps (account records, WhatsApp messages, staff notes), how it's used, that it isn't sold or shared (except with Meta, which carries WhatsApp messages, and when the law requires), where it's kept and for how long.
 - **`/data-deletion`:** how a customer gets their data deleted. They send **DELETE MY DATA** (or **मेरा डेटा हटाओ**) to your WhatsApp number, and Bahi deletes their WhatsApp messages, request history and enquiries straight away, then confirms on WhatsApp. Bills and payments stay in Tally, as tax law requires. This works even with the statement bot switched off.
 
