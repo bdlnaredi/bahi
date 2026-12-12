@@ -3208,8 +3208,20 @@ async function cloudSection() {
       toast("Saved. Now sign in with Google."); cloudSection().catch(fail);
     } catch (err) { $("#gappmsg").textContent = err.message; }
   };
+  el.insertAdjacentHTML("beforeend", `<div class="netchk"><div class="actions" style="padding:0"><button class="btn" type="button" id="netbtn">Check internet</button>
+    <span class="hint">Can this server reach Google, OneDrive, WhatsApp and the others?</span></div><div id="netres"></div></div>`);
+  $("#netbtn").onclick = async () => {
+    const b = $("#netbtn"); b.disabled = true; b.textContent = "Checking";
+    try {
+      const r = await api("/api/netcheck");
+      $("#netres").innerHTML = `<p class="${r.results.every((x) => x.ok) ? "" : "od"}" style="margin:10px 0 6px;font-weight:600">${h(r.verdict)}</p>` + r.results.map((x) =>
+        `<div class="netrow"><span class="gtag ${x.ok ? "ok" : "bad"}">${x.ok ? "OK" : "Blocked"}</span><div><b>${h(x.label)}</b> <span class="hint">${h(x.host)}</span>
+          <div class="hint">${x.error ? h(x.error) : x.addrs.map((a) => `IPv${a.v} ${h(a.ip)}: ${a.ok ? `ok (${a.ms} ms)` : h(a.error)}`).join(" · ")}</div></div></div>`).join("");
+    } catch (e) { $("#netres").innerHTML = `<p class="od">${h(e.message)}</p>`; }
+    b.disabled = false; b.textContent = "Check again";
+  };
   const gq = new URLSearchParams(location.hash.split("?")[1] || "").get("gdrive");
-  if (gq) { history.replaceState(null, "", "#/settings/backups"); if (gq === "ok") toast("Google Drive connected with your own app."); else alert(gq); }
+  if (gq) { history.replaceState(null, "", "#/settings/backups"); if (gq === "ok") toast("Google Drive connected with your own app."); else { alert(gq); if (/reach Google/.test(gq)) setTimeout(() => $("#netbtn") && $("#netbtn").click(), 300); } }
   const again = () => cloudSection().catch(fail);
   if ($("#cbf")) $("#cbf").onsubmit = async (e) => {
     e.preventDefault(); $("#cbmsg").textContent = "Connecting";

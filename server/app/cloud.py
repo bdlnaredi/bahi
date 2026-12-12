@@ -306,7 +306,7 @@ def google_finish(code, state):
             err = ""
         raise ValueError(f"Google didn't accept the sign-in ({err or e.code}). Check the Client secret and try again.")
     except Exception as e:
-        raise ValueError(f"Couldn't reach Google: {e}")
+        raise ValueError(f"Couldn't reach Google from this server ({e}). Press Check internet in Settings → Backups to see why.")
     if not t.get("refresh_token"):
         raise ValueError("Google gave no lasting sign-in. Remove Bahi's access at myaccount.google.com/permissions and sign in again.")
     exp = datetime.now(timezone.utc) + timedelta(seconds=int(t.get("expires_in") or 3600) - 60)
@@ -317,3 +317,58 @@ def google_finish(code, state):
         s.pop("gpending", None)
         _save(s)
     return connect("drive", json.dumps(tok), client=(g["id"], g["secret"]), keep_folder=bool(_state().get("folder")))
+
+
+# ---------------------------------------------------------------- can this server reach the internet?
+NETCHECK = [("Google sign-in", "oauth2.googleapis.com"), ("Google Drive", "www.googleapis.com"),
+            ("Microsoft OneDrive", "graph.microsoft.com"), ("WhatsApp (Meta)", "graph.facebook.com"),
+            ("Telegram", "api.telegram.org"), ("GitHub (updates)", "github.com")]
+
+
+def net_check():
+    """For each service: its addresses (IPv4 and IPv6) and whether this server can open a connection to each, so a
+    blocked route ("no route to host") can be told apart from no internet at all."""
+    import socket
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(item):
+        label, host = item
+        try:
+            infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        except OSError as e:
+            return {"label": label, "host": host, "ok": False, "error": f"name not found ({e.strerror or e})", "addrs": []}
+        addrs, seen = [], set()
+        for fam, _, _, _, sa in infos:
+            if sa[0] in seen or len(addrs) >= 4:
+                continue
+            seen.add(sa[0])
+            s = socket.socket(fam, socket.SOCK_STREAM)
+            s.settimeout(6)
+            t0 = time.time()
+            try:
+                s.connect(sa[:2] if fam == socket.AF_INET else sa)
+                addrs.append({"ip": sa[0], "v": 4 if fam == socket.AF_INET else 6, "ok": True, "ms": int((time.time() - t0) * 1000)})
+            except OSError as e:
+                addrs.append({"ip": sa[0], "v": 4 if fam == socket.AF_INET else 6, "ok": False, "error": e.strerror or str(e)})
+            finally:
+                s.close()
+        return {"label": label, "host": host, "ok": any(a["ok"] for a in addrs), "addrs": addrs}
+    with ThreadPoolExecutor(6) as ex:
+        res = list(ex.map(one, NETCHECK))
+    goog = [r for r in res if "Google" in r["label"]]
+    others = [r for r in res if "Google" not in r["label"]]
+    if all(r["ok"] for r in res):
+        verdict = "This server reaches all of them. If a copy failed earlier, the internet was down for a while then."
+    elif not any(r["ok"] for r in res):
+        verdict = ("This server can't reach any of them: it has no internet right now. Check the server's network cable or "
+                   "Wi-Fi, the router, and (on Unraid) the container's Network type.")
+    elif all(r.get("error", "").startswith("name not found") for r in res if not r["ok"]) and sum(not r["ok"] for r in res) >= 2:
+        verdict = ("This server can't look up some web addresses (DNS). Check the DNS server set on the router or on Unraid "
+                   "(for example 1.1.1.1 or 8.8.8.8), or a Pi-hole / AdGuard blocking them.")
+    elif not any(r["ok"] for r in goog) and all(r["ok"] for r in others):
+        verdict = ("Only Google is blocked. Something between this server and the internet stops Google's addresses: a "
+                   "firewall or router rule, a VPN or ad-blocker (Pi-hole, AdGuard), or the container's network on Unraid. "
+                   "Check those for the addresses shown below.")
+    else:
+        verdict = "Some are blocked (see below). A firewall, VPN or ad-blocker on your network may be stopping them."
+    return {"results": res, "verdict": verdict}

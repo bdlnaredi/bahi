@@ -2,6 +2,10 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.18 (12 December 2026)
+
+- **Check internet** in Settings → Backups: tests whether the server can reach Google, OneDrive, WhatsApp, Telegram and GitHub, each address over IPv4 and IPv6, and says plainly what's wrong (no internet, DNS, or only Google blocked by a firewall, VPN or ad-blocker). It runs by itself when the Google sign-in can't reach Google.
+
 ## 5.0.17 (12 December 2026)
 
 - **Use your own Google app:** the steps now say to leave "Authorized JavaScript origins" empty and paste the address under "Authorized redirect URIs" (Google says "Invalid Origin" when it goes in the first box).

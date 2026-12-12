@@ -1401,3 +1401,6 @@ a.drow:hover { background: var(--sheet); }
 .gsteps { margin: 6px 0 10px; padding-left: 20px; font-size: 14px; line-height: 1.5; }
 .gsteps li { margin-bottom: 6px; }
 .gsteps code { font-size: 12.5px; overflow-wrap: anywhere; }
+.netchk { padding: 12px 14px 14px; border-top: 1px solid var(--lk-line); }
+.netrow { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; font-size: 14px; }
+.netrow .hint { overflow-wrap: anywhere; }

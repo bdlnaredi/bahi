@@ -542,6 +542,8 @@ If a copy to Google Drive or OneDrive fails because the server had no internet a
 5. **Clients → Create client → Web application**. Leave **Authorized JavaScript origins** empty (Google refuses an address with a path there: "Invalid Origin"). Under **Authorized redirect URIs** add the address Settings shows (`https://your-bahi-address/api/cloud/google/callback`). Copy the Client ID and Client secret.
 6. Paste both in Settings, **Save**, then **Sign in with Google**. Google says it hasn't verified the app: it's yours, so press Advanced, Go to Bahi, Continue.
 
+**Check internet** (Settings → Backups) tests whether this server can reach Google, OneDrive, WhatsApp, Telegram and GitHub, address by address, and says what's wrong: no internet at all, names not found (DNS), or only Google blocked (a firewall or router rule, VPN, Pi-hole/AdGuard, or the container's network on Unraid).
+
 Do this from Bahi's https:// address: Google only sends you back to an https address. The backups stay in the same Drive folder, and the ones already there still show. Signing in again later from Bahi Sync switches back to rclone's shared app.
 
 To restore: put the file(s) in a folder on the Tally PC, then in TallyPrime **Alt+Y** → **Backup & Restore** → **Restore**, with that folder as the backup path. Choose a restore destination that isn't your working data folder, so nothing current is overwritten, and check the restored company before using it.

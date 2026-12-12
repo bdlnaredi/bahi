@@ -65,7 +65,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.17"
+APP_VERSION = "5.0.18"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -1272,6 +1272,8 @@ document.getElementById("a").addEventListener("change", function () {{
                     links.set_enabled(bool(data["on"]))
             return self.send_json(links.listing())
 
+        if path == "/api/netcheck":              # Settings → Backups → Check internet
+            return self.send_json(cloud.net_check())
         if path == "/api/cloud/google":         # the owner's own Google app (Client ID and secret)
             if method == "POST":
                 d = json.loads(self.body(4096) or b"{}")
