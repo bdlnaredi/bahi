@@ -2,6 +2,10 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.20 (12 December 2026)
+
+- **Use your own Google app:** the steps now say to name the app after your business (as on your home page) and that Google's verification isn't needed for your own use.
+
 ## 5.0.19 (12 December 2026)
 
 - **New Bahi logo:** "BAHI" in bold green with a green line under it. It's the app icon on the phone (home-screen app and Android app), in the browser tab, on the Bahi Sync installer and tray on the Tally PC, at the top of the computer menu and on the login screen. The logo files (PNG, JPG and SVG) are in `docs/brand`.

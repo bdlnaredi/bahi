@@ -3183,9 +3183,9 @@ async function cloudSection() {
     <ol class="gsteps">
       <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a>, sign in with the Google account whose Drive you want, and create a project named <b>Bahi</b>.</li>
       <li>Search the top bar for <b>Google Drive API</b>, open it and press <b>Enable</b>.</li>
-      <li>Open <b>Google Auth Platform</b> (search "OAuth consent") and press <b>Get started</b>: app name <b>Bahi</b>, your email as support email, Audience <b>External</b>, your email as contact, agree, <b>Create</b>.</li>
+      <li>Open <b>Google Auth Platform</b> (search "OAuth consent") and press <b>Get started</b>: app name <b>your business name, exactly as on your home page</b>, your email as support email, Audience <b>External</b>, your email as contact, agree, <b>Create</b>.</li>
       <li>In <b>Branding</b>, fill the app links with your Bahi pages: home page <code>${h(location.origin)}/about</code>, privacy policy <code>${h(location.origin)}/privacy</code>, terms of service <code>${h(location.origin)}/terms</code>. Under <b>Authorized domains</b> add your domain (<code>${h(location.hostname.split(".").slice(-2).join("."))}</code>). Save.</li>
-      <li>In <b>Audience</b>, press <b>Publish app</b> and confirm. (While it says "Testing", Google ends the sign-in after 7 days.)</li>
+      <li>In <b>Audience</b>, press <b>Publish app</b> and confirm. (While it says "Testing", Google ends the sign-in after 7 days.) You don't need Google's verification for your own use: skip "Prepare for verification" and ignore its messages about your home page.</li>
       <li>In <b>Clients</b>, press <b>Create client</b>, type <b>Web application</b>. Leave <b>Authorized JavaScript origins</b> empty. Under <b>Authorized redirect URIs</b> (the lower box) press <b>Add URI</b> and paste this address exactly:
         <div class="bplink"><code>${h(redir)}</code><button class="chip" type="button" data-copy="${h(redir)}">Copy</button></div>
         Press <b>Create</b>. Copy the <b>Client ID</b> and <b>Client secret</b> it shows.</li>
