@@ -530,6 +530,8 @@ Bahi can also keep copies of the backup files **TallyPrime itself** makes, so yo
 
 From then on, every new backup file Tally makes (for example `TSDBK1800_100000.001`) is copied to the Bahi server within about 30 minutes, and to Google Drive or OneDrive when connected. **Settings → Backups → Tally's own backups** lists them; download one, or all as a .zip.
 
+If a copy to Google Drive or OneDrive fails because the server had no internet at that moment, Bahi tries again by itself every 30 minutes for 6 hours, and Settings says so in plain words. If the sign-in has expired, Settings tells you to connect again from Bahi Sync on the Tally PC (**Tools → Back up to Google Drive**). **Copy now** (Settings → Backups) copies the latest Bahi backup and Tally's backups straight away.
+
 To restore: put the file(s) in a folder on the Tally PC, then in TallyPrime **Alt+Y** → **Backup & Restore** → **Restore**, with that folder as the backup path. Choose a restore destination that isn't your working data folder, so nothing current is overwritten, and check the restored company before using it.
 
 Bahi Sync only reads that folder. It never writes, renames or deletes anything in it, and never touches Tally's company data.

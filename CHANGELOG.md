@@ -2,6 +2,10 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.14 (12 December 2026)
+
+- **Backups to Google Drive / OneDrive:** a copy that fails because the server had no internet at that moment is now tried again every 30 minutes for 6 hours instead of waiting for the next night. The error says plainly whether the server was offline or the sign-in has expired (rclone's own message blamed the token in both cases). **Copy now** also copies Tally's backups.
+
 ## 5.0.13 (12 December 2026)
 
 - **Settings → PDF settings**, like Livekeeping's PDF configuration, per company:

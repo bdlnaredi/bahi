@@ -124,6 +124,38 @@ def disconnect():
     return status()
 
 
+# a failed copy because the server couldn't reach the internet is tried again on its own, every half hour for 6 hours
+NET_ERR = re.compile(r"no route to host|dial tcp|i/o timeout|no such host|connection refused|connection reset|network is unreachable|"
+                     r"tls handshake timeout|temporary failure in name resolution|context deadline exceeded", re.I)
+AUTH_ERR = re.compile(r"invalid_grant|token.*(expired|revoked)|unauthorized|invalid_client|reconnect", re.I)
+RETRY_EVERY, RETRY_TIMES = 1800, 12
+_retries = {}
+
+
+def explain(e):
+    """rclone's last line, said plainly. A network failure also mentions the token (rclone couldn't refresh it), so it
+    is checked first."""
+    raw = str(e)
+    svc = KINDS.get(_state().get("kind", ""), "the cloud")
+    if NET_ERR.search(raw):
+        return f"couldn't reach {svc}: this server had no internet connection at the time. Bahi tries again every 30 minutes."
+    if AUTH_ERR.search(raw):
+        return (f"the sign-in to {svc} has expired or was removed. Connect again: on the Tally PC open Bahi Sync, Tools, "
+                f"Back up to {svc}, and sign in.")
+    return raw
+
+
+def _retry_later(key, fn, *args):
+    n = _retries.get(key, 0)
+    if n >= RETRY_TIMES:
+        _retries.pop(key, None)
+        return
+    _retries[key] = n + 1
+    t = threading.Timer(RETRY_EVERY, fn, args)
+    t.daemon = True
+    t.start()
+
+
 def _note(ok, msg):
     s = _state()
     s["last"] = {"time": time.time(), "ok": ok, "msg": msg}
@@ -142,10 +174,13 @@ def upload(path):
             for old in have[KEEP:]:
                 _rclone("deletefile", f"cloud:{folder()}/{old}", timeout=120)
             _note(True, f"{name} copied to {KINDS[_state().get('kind', '')]}")
+            _retries.pop("upload", None)
             return True
         except Exception as e:
-            _note(False, f"{name} not copied: {e}")
+            _note(False, f"{name} not copied: {explain(e)}")
             print("cloud backup failed:", e, flush=True)
+            if NET_ERR.search(str(e)):
+                _retry_later("upload", upload, path)
             return False
 
 
@@ -159,10 +194,13 @@ def mirror_tally(src):
     try:
         _rclone("copy", src, f"cloud:{folder()}/Tally backups", "--exclude", ".part-*", timeout=6 * 3600)
         s = _state(); s["tally"] = {"time": time.time(), "ok": True, "msg": "Tally backups copied"}; _save(s)
+        _retries.pop("tally", None)
         return True
     except Exception as e:
-        s = _state(); s["tally"] = {"time": time.time(), "ok": False, "msg": f"Tally backups not copied: {e}"}; _save(s)
+        s = _state(); s["tally"] = {"time": time.time(), "ok": False, "msg": f"Tally backups not copied: {explain(e)}"}; _save(s)
         print("cloud copy of Tally backups failed:", e, flush=True)
+        if NET_ERR.search(str(e)):
+            _retry_later("tally", mirror_tally, src)
         return False
     finally:
         _mirroring.release()

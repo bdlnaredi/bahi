@@ -65,7 +65,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.13"
+APP_VERSION = "5.0.14"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -1283,6 +1283,7 @@ document.getElementById("a").addEventListener("change", function () {{
                     elif act == "upload":
                         latest = next((b for b in backup.listing() if "before-restore" not in b["name"]), None)
                         out = backup.path_of(latest["name"]) if latest else backup.run()
+                        cloud.mirror_tally_later(tallybk.DIR)      # Tally's own backups too
                         if not cloud.upload(out):
                             return self.send_json({"error": (cloud.status().get("last") or {}).get("msg", "Not copied.")}, 400)
                     elif act == "fetch":
