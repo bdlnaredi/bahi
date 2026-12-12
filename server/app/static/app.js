@@ -4758,7 +4758,7 @@ async function vCollect() {
 /* ---------------------------------------------------------------- login, errors, router */
 function showLogin(msg = "") {
   $("#tabs").hidden = true; $("#side").hidden = true; $("#status").innerHTML = ""; $("#company").textContent = "Bahi"; $("#back").hidden = true; $("#account").hidden = true; $("#find").hidden = true;
-  view.innerHTML = `<div class="login"><form id="lf"><h1>Open your books</h1><p>Enter the app password you set on the server.</p>
+  view.innerHTML = `<div class="login"><form id="lf"><img class="logo" src="/logo.svg" alt="BAHI"><h1>Open your books</h1><p>Enter the app password you set on the server.</p>
     <input type="text" id="lname" autocomplete="username" aria-label="Your name" placeholder="Your name (staff only)">
     <input type="password" id="pw" autocomplete="current-password" aria-label="Password" placeholder="Password" required>
     <p style="font-size:13px;margin:0">Owner: leave the name empty and use the app password.</p>
