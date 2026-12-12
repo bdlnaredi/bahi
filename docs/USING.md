@@ -17,7 +17,14 @@ The bar at the bottom has six sections: **Home, Sales, Ledgers, Vouchers, Dues a
 - The few figures that matter most (what you'll receive, what you owe, a ledger's balance) sit on bold coloured cards: green when money comes to you, red when you owe it.
 - The bottom bar has **Home, Vouchers, Collect, Ledgers, Items, Reports**. The green **Create Entries** button on the main screens opens every kind of entry you're allowed to make.
 - On a **phone** the sections are tabs along the bottom. Even if Chrome's *Desktop site* is switched on, Bahi shows its phone layout.
-- On a **computer** the sections, and the main reports, are in a menu down the left. Home shows its cards in two columns.
+- On a **computer** Bahi is laid out like Livekeeping's web app:
+  - **Menu on the left** (dark), with groups that open and close: Dashboard, Sales (Sales, Credit Note, Receipt, Receivables, Sales Order, Delivery Note, Quotations), Purchase (Purchase, Debit Note, Payment, Payables, Purchase Order, Receipt Note), Cash & Bank, Collect Payments, Parties, Items, GST, Reports, CRM, My Entries, Configurations (Settings) and Data Backup. **Create Vouchers** at the top opens the list of entries you can make. You only see what your login allows.
+  - **Top bar:** the company (click to switch), when it last synced, a search box for parties, items, vouchers and screens, refresh and your account.
+  - **Dashboard** (Home): Summary (cash, bank, stock value, receivables, payables), Need attention (inactive customers, stock that hasn't moved in 90 days, customers who owe with no mobile or email in Tally), Sales & Receipt for the last 12 months with this month against last, Receivables by age of bill (0-45 up to over 225 days) with what is overdue and what falls due in the next 15 and 60 days, Top 10 (customers, suppliers, items by quantity and by value), Day Book for today and yesterday, and the usual GST and TDS due dates.
+  - **Sales, Purchase, Receipt, Payment, Credit Note, Debit Note, orders and notes:** each has its own screen with the total, **Month** (click a month for its bills), **Bill** (date, party, voucher type, number, amount, status, WhatsApp and PDF; search by party, number or amount) and **Ledger** (party-wise totals with last date and closing balance), plus Excel and **Add New**.
+  - **Receivables and Payables:** one row a party with outstanding, overdue, credit days from Tally and **average pay days** (how long they usually take to settle a bill, oldest bill first, from their ledger; red when slower than their credit days). Filter by All, Overdue, Due today, Not due or Mobile missing. **Bill-wise** opens the bill-by-bill screen.
+  - **Parties:** customers and suppliers in one table with group, last sale or purchase date, credit limit and days, and closing balance; filter by Recent active, Sundry Debtors, Sundry Creditors or Mobile missing. **All ledgers** opens the full ledger list.
+  - On a phone these screens fold into cards; the phone layout is otherwise unchanged.
 
 ## Search everything
 

@@ -24,6 +24,7 @@ function applyTabs() {
   const show = { home: true, sales: can("sales"), parties: canLedgers(), vouchers: can("vouchers"), dues: can("dues"), stock: can("stock"), reports: true };
   document.querySelectorAll("#tabs a[data-tab]").forEach((a) => a.hidden = !show[a.dataset.tab]);
   document.querySelectorAll("#tabs a[data-need]").forEach((a) => a.hidden = !a.dataset.need.split(" ").some((p) => p === "owner" ? S.me.owner : can(p)));
+  renderSide();
 }
 const EICON = { sales: "M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6", purchase: "M4 6h16l-2 9H6z M6 6L5 3H2 M8 20a1 1 0 1 0 0-.1 M17 20a1 1 0 1 0 0-.1",
   receipt: "M12 19V5 M6 13l6 6 6-6", payment: "M12 5v14 M6 11l6-6 6 6", journal: "M5 4h14v16H5z M9 9h6 M9 13h6",
@@ -318,6 +319,7 @@ function renderCover() {
   else if (S.sync.mode === "manual") { dot = "off"; line = "Manual sync: tap ⟳ for fresh figures"; }
   else if (online) line = `Tally connected, checked ${ago(c.last_seen)}`;
   else { dot = "off"; line = `Tally PC not reachable since ${ago(c.last_seen)}`; }
+  $("#company").insertAdjacentHTML("beforeend", `<span class="syncmini${old ? " old" : ""}">${run ? "Syncing now" : `Synced ${ago(at)}`}</span>`);
   st.innerHTML = `<div class="asof${old ? " old" : ""}" role="status">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
       <div><div class="asof-t">Data as of <b>${asOf(at)}</b>${old ? ` <span class="asof-age">(${ago(at)})</span>` : ""}</div>
@@ -424,6 +426,8 @@ function setTitle(back) {
   document.querySelectorAll("#tabs a[data-tab]").forEach((a) => a.classList.toggle("on", a.dataset.tab === on));
   document.querySelectorAll("#tabs a[data-route]").forEach((a) => a.classList.toggle("on", a.dataset.route === tab));
   if (document.querySelector(`#tabs a[data-route="${tab}"]`)) document.querySelectorAll("#tabs a[data-tab]").forEach((a) => a.classList.remove("on"));
+  markSide();
+  const tq = $("#topq"); if (tq && tab !== "find" && tq.value) tq.value = "";
 }
 
 /* ---------------------------------------------------------------- views */
@@ -580,7 +584,8 @@ function homeDraw(d, early) {
   <div class="qtiles">${qtile("#/einvoice", "eway", "eWay", 0, 'id="qewb"')}${qtile("#/einvoice", "einv", "eInvoice", 0, 'id="qirn"')}
     ${qtile("#/vouchers", "mine", "My Vouchers", 0, 'data-mine="1"')}${qtile("#/gstr3b", "gst", "GST")}${qtile("#/cheques", "cheque", "Cheques")}${qtile("#/brs", "brs", "Bank reco")}</div>
   ${updatedCard()}<div id="crmhome"></div><div id="remhome"></div><div id="stmthome"></div><div id="tgthome"></div>
-  <section class="page summary">
+  <div id="deskhome" class="deskgrid"></div>
+  <section class="page summary deskold">
     <div class="block-title">Summary</div>
     <div style="padding:0 16px 6px">${periodBar(d.from, d.to)}</div>
     ${srow("Sales", d.sales, "#/sales")}
@@ -592,12 +597,12 @@ function homeDraw(d, early) {
       ${srow("Bank", d.bank_total, `#/group/${enc("Bank Accounts")}`)}${srow("Stock", d.stock_value, "#/stock")}</div>
     <button class="more" id="smorebtn">View more ⌄</button>
   </section>
-  ${ex.length ? `<section class="page"><div class="block-title">Explore <a href="#/entries">My entries</a></div>
+  ${ex.length ? `<section class="page deskold"><div class="block-title">Explore <a href="#/entries">My entries</a></div>
     <div class="explore">${ex.map(([k, l, href]) => `<a href="${href}"><svg viewBox="0 0 24 24"><path d="${XICON[k]}"/></svg>${l}</a>`).join("")}</div></section>` : ""}
-  <section class="page"><div class="block-title">Reports <a href="#/reports">View all</a></div>
+  <section class="page deskold"><div class="block-title">Reports <a href="#/reports">View all</a></div>
     <div class="rchipgrid">${reps.map(([href, l, mine]) => `<a href="${href}" ${mine ? 'data-mine="1"' : ""}>${l}</a>`).join("")}</div></section>
   ${recentChips()}
-  <section class="page">
+  <section class="page deskold">
     <div class="block-title">Sales <a href="#/sales">Sales by day</a></div>
     <div class="sales-head">
       <div><div class="val">${short(d.sales)}</div><div class="label">${S.period ? "in this period" : "this financial year"}</div></div>
@@ -607,7 +612,7 @@ function homeDraw(d, early) {
     <div class="chart" id="chart"></div>
   </section>
   <section class="page" id="pend" hidden></section>
-  <section class="page">
+  <section class="page deskold">
     <div class="block-title">Latest entries <a href="#/daybook">Day Book</a></div>
     ${d.recent.map(vrow).join("") || '<div class="empty">No vouchers synced yet.</div>'}
   </section>
@@ -620,6 +625,7 @@ function homeDraw(d, early) {
   wireEntryBar();
   if (early) return;                                     // the rest once the fresh figures are in
   homeCRM();
+  deskHome();
   if (scroll) { window.scrollTo(0, scroll); S.keepScroll = true; }   // the reader scrolled down meanwhile: stay there
   // the Android home-screen widget gets the latest figures
   if (window.BahiAndroid && typeof BahiAndroid.widget === "function") api(`/api/widget?cid=${S.cid}`).then((w) => { try { BahiAndroid.widget(JSON.stringify(w), String(S.cid)); } catch (e) {} }).catch(() => {});
@@ -4658,7 +4664,7 @@ async function vCollect() {
 
 /* ---------------------------------------------------------------- login, errors, router */
 function showLogin(msg = "") {
-  $("#tabs").hidden = true; $("#status").innerHTML = ""; $("#company").textContent = "Bahi"; $("#back").hidden = true; $("#account").hidden = true; $("#find").hidden = true;
+  $("#tabs").hidden = true; $("#side").hidden = true; $("#status").innerHTML = ""; $("#company").textContent = "Bahi"; $("#back").hidden = true; $("#account").hidden = true; $("#find").hidden = true;
   view.innerHTML = `<div class="login"><form id="lf"><h1>Open your books</h1><p>Enter the app password you set on the server.</p>
     <input type="text" id="lname" autocomplete="username" aria-label="Your name" placeholder="Your name (staff only)">
     <input type="password" id="pw" autocomplete="current-password" aria-label="Password" placeholder="Password" required>
@@ -4668,7 +4674,7 @@ function showLogin(msg = "") {
   $("#lf").onsubmit = async (e) => {
     e.preventDefault();
     const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: $("#lname").value.trim(), password: $("#pw").value }) });
-    if (r.ok) { $("#tabs").hidden = false; start(); } else showLogin((await r.json().catch(() => ({}))).error || "Could not log in.");
+    if (r.ok) { $("#tabs").hidden = false; $("#side").hidden = false; start(); } else showLogin((await r.json().catch(() => ({}))).error || "Could not log in.");
   };
 }
 function fail(e) {
@@ -5316,6 +5322,303 @@ function homeCRM() {
   else api("/api/wa/chats").then((r) => go({ unread: r.chats.filter((c) => c.unread).length })).catch(() => {});
 }
 
+/* ---------------------------------------------------------------- computer layout, as in Livekeeping's web app
+   On a computer: a dark menu down the left with groups that open and close, a top bar with the company, the last
+   sync, a search box and your account, and table screens: registers (Sales, Receipt, Purchase ...), Parties,
+   Receivables and Payables, and the dashboard cards on Home. Phones keep their own layout. */
+const WIDE_MQ = "(min-width: 1000px) and (pointer: fine), (min-width: 1100px)";
+const isWide = () => matchMedia(WIDE_MQ).matches;
+const SICON = { dash: "M4 4h7v7H4z M13 4h7v4h-7z M13 10h7v10h-7z M4 13h7v7H4z", sales: "M7 3h10v18l-2.5-1.5L12 21l-2.5-1.5L7 21z M10 8h4 M10 12h4",
+  purchase: "M4 6h16l-2 9H6z M6 6L5 3H2 M8 20a1 1 0 1 0 0-.1 M17 20a1 1 0 1 0 0-.1", bank: "M4 10h16 M6 10v7 M10 10v7 M14 10v7 M18 10v7 M3 20h18 M12 3l9 5H3z",
+  collect: "M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M4 7l11-3v3 M15 13h5", parties: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5 M16 4.5a3.5 3.5 0 0 1 0 6.5 M18 14.8c1.8.7 3 2.5 3 5.2",
+  items: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8", gst: "M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3", reports: "M5 20V10 M10 20V4 M15 20v-7 M20 20V8",
+  crm: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M2.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5 M15 8h6 M15 12h6 M17 16h4", mine: "M6 3h12v18l-3-2-3 2-3-2-3 2z M9 9l2 2 4-4",
+  gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M19 12h2 M3 12h2 M12 3v2 M12 19v2 M17 7l1.4-1.4 M5.6 18.4L7 17 M17 17l1.4 1.4 M5.6 5.6L7 7",
+  backup: "M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18z M12 11v5 M9.5 13.5L12 11l2.5 2.5" };
+const sideIcon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SICON[k] || SICON.dash}"/></svg>`;
+function sideMenu() {
+  const acc = can("accounts"), vch = can("vouchers"), stk = can("stock"), own = S.me.owner;
+  return [
+    { t: "Dashboard", href: "#/", ic: "dash" },
+    { t: "Sales", ic: "sales", items: [["Sales", "#/reg/sales", vch], ["Credit Note", "#/reg/credit", vch], ["Receipt", "#/reg/receipt", vch], ["Receivables", "#/outs/receivable", can("dues")],
+      ["Sales Order", "#/reg/order", vch], ["Delivery Note", "#/reg/dnote", vch], ["Quotations", "#/quotes", can("e_sales") || can("e_order")]] },
+    { t: "Purchase", ic: "purchase", items: [["Purchase", "#/reg/purchase", vch], ["Debit Note", "#/reg/debit", vch], ["Payment", "#/reg/payment", vch], ["Payables", "#/outs/payable", can("dues")],
+      ["Purchase Order", "#/reg/porder", vch], ["Receipt Note", "#/reg/rnote", vch]] },
+    { t: "Cash & Bank", ic: "bank", items: [["Cash and bank", "#/cashbook", acc], ["Bank reconciliation", "#/brs", acc], ["Cheques", "#/cheques", acc], ["Cash flow", "#/cashflow", acc]] },
+    { t: "Collect Payments", href: "#/collect", ic: "collect", ok: can("dues") },
+    { t: "Parties", href: "#/partylist", ic: "parties", ok: canLedgers() },
+    { t: "Items", ic: "items", items: [["Stock summary", "#/stock", stk], ["Godowns", "#/godowns", stk], ["Reorder", "#/reorder", stk], ["Stock count", "#/count", stk], ["Price list", "#/pricelist", stk]] },
+    { t: "GST", ic: "gst", items: [["GSTR-1", "#/gstr1", acc], ["GSTR-3B", "#/gstr3b", acc], ["e-Invoice and e-Way", "#/einvoice", acc], ["TDS", "#/tds", acc]] },
+    { t: "Reports", ic: "reports", items: [["All reports", "#/reports", true], ["Analysis", "#/dash", acc], ["Day Book", "#/daybook", vch], ["Ledgers", "#/parties", canLedgers()],
+      ["Balance Sheet", "#/bs", acc], ["Profit & Loss", "#/pl", acc], ["Trial Balance", "#/tb", acc], ["Sales overview", "#/so/month", acc]] },
+    { t: "CRM", href: "#/crm", ic: "crm", ok: can("crm") || can("wa_inbox") },
+    { t: "My Entries", ic: "mine", items: [["My Vouchers", "#/vouchers", vch, "mine"], ["Entries from phone", "#/entries", own || entryKinds().length > 0],
+      ["Changed in Tally", "#/changes", own], ["Staff activity", "#/activity", own]] },
+    { t: "Configurations", href: "#/settings", ic: "gear", ok: own },
+    { t: "Data Backup", href: "#/settings/backups", ic: "backup", ok: own },
+  ];
+}
+function renderSide() {
+  const el = $("#sidenav");
+  if (!el || !S.me) return;
+  let open = {};
+  try { open = JSON.parse(localStorage.getItem("sideopen") || "{}"); } catch (e) {}
+  const link = (t, href, ic, extra = "") => `<a href="${href}" data-sh="${href}" ${extra}>${ic ? sideIcon(ic) : ""}<span>${h(t)}</span></a>`;
+  el.innerHTML = (CREATE().length ? `<button class="sidecreate" type="button" id="sidecreate">${ICON.plus}Create Vouchers</button>` : "") + sideMenu().map((g) => {
+    if (!g.items) return g.ok === false ? "" : link(g.t, g.href, g.ic);
+    const its = g.items.filter((x) => x[2]);
+    if (!its.length) return "";
+    return `<div class="sgrp${open[g.t] ? " open" : ""}" data-g="${h(g.t)}"><button class="sgh" type="button" aria-expanded="${!!open[g.t]}">${sideIcon(g.ic)}<span>${h(g.t)}</span><span class="scar" aria-hidden="true"></span></button>
+      <div class="sgi">${its.map(([t, href, , m]) => link(t, href, "", m ? 'data-mine="1"' : "")).join("")}</div></div>`;
+  }).join("");
+  el.querySelectorAll(".sgh").forEach((b) => b.onclick = () => {
+    const g = b.parentElement, on = !g.classList.contains("open");
+    g.classList.toggle("open", on); b.setAttribute("aria-expanded", String(on));
+    try { const o = JSON.parse(localStorage.getItem("sideopen") || "{}"); o[g.dataset.g] = on; localStorage.setItem("sideopen", JSON.stringify(o)); } catch (e) {}
+  });
+  el.querySelectorAll("[data-mine]").forEach((a) => a.addEventListener("click", () => { S.vsrc = "app"; S.vflt = ""; }));
+  const cb = $("#sidecreate");
+  if (cb) cb.onclick = openEntryChooser;
+  markSide();
+}
+function markSide() {
+  const hs = location.hash || "#/";
+  let best = null, bl = 0;
+  document.querySelectorAll("#sidenav a[data-sh]").forEach((a) => {
+    const s = a.dataset.sh;
+    const m = s === "#/" ? ["#/", "#", ""].includes(hs) : hs === s || hs.startsWith(s + "/") || hs.startsWith(s + "?");
+    a.classList.remove("on"); a.removeAttribute("aria-current");
+    if (m && s.length > bl) { best = a; bl = s.length; }
+  });
+  if (!best) return;
+  best.classList.add("on"); best.setAttribute("aria-current", "page");
+  const g = best.closest(".sgrp");
+  if (g && !g.classList.contains("open")) { g.classList.add("open"); g.querySelector(".sgh").setAttribute("aria-expanded", "true"); }
+}
+function wireTopSearch() {
+  const q = $("#topq");
+  if (!q) return;
+  q.oninput = () => {
+    S.fq = q.value;
+    if (location.hash !== "#/find") { location.hash = "#/find"; return; }
+    const f = $("#fq"); if (f) f.value = S.fq;
+    clearTimeout(findTimer); findTimer = setTimeout(() => findRun().catch(fail), 220);
+  };
+  q.onkeydown = (e) => { if (e.key === "Escape") { q.value = ""; S.fq = ""; q.blur(); } };
+}
+
+/* a table that reads well on a computer and folds into cards on a phone. cols: [{t, w, r (right), cls}];
+   rows: [{href, cells: [html]}]. Links and buttons inside a row work on their own; a click elsewhere opens href. */
+function dtable(cols, rows, empty = "Nothing here.") {
+  const tpl = cols.map((c) => c.w || "minmax(0, 1fr)").join(" ");
+  return `<div class="dtable" role="table" style="--cols:${tpl}"><div class="dth" role="row">${cols.map((c) => `<span role="columnheader" class="${c.r ? "r" : ""}">${c.t}</span>`).join("")}</div>
+    ${rows.map((r) => `<div class="dtr${r.href ? " go" : ""}${r.cls ? " " + r.cls : ""}" role="row" ${r.href ? `data-href="${h(r.href)}" tabindex="0"` : ""}>${r.cells.map((x, i) =>
+      `<span role="cell" class="${cols[i].r ? "r" : ""} ${cols[i].cls || ""}" data-l="${h(cols[i].t)}">${x ?? ""}</span>`).join("")}</div>`).join("")}
+    ${rows.length ? "" : `<div class="empty">${empty}</div>`}</div>`;
+}
+document.addEventListener("click", (ev) => {
+  const r = ev.target.closest && ev.target.closest(".dtr[data-href]");
+  if (!r || ev.target.closest("a, button, input, select, label")) return;
+  location.hash = r.dataset.href;
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter") return;
+  const r = ev.target.closest && ev.target.closest(".dtr[data-href]");
+  if (r && ev.target === r) location.hash = r.dataset.href;
+});
+function deskHead(title, sub, acts = "") {
+  return `<div class="dhead"><div><h1 class="title">${title}</h1>${sub ? `<div class="dsub">${sub}</div>` : ""}</div><div class="dacts">${acts}</div></div>`;
+}
+const dayLabel = (d) => d ? `${+d.slice(8)} ${MON[+d.slice(5, 7) - 1]} ${d.slice(2, 4)}` : "";
+
+/* registers: Sales, Credit Note, Receipt ... by month, by bill or by party */
+const REG = { sales: "Sales", credit: "Credit Note", receipt: "Receipt", order: "Sales Order", dnote: "Delivery Note", purchase: "Purchase", debit: "Debit Note",
+  payment: "Payment", porder: "Purchase Order", rnote: "Receipt Note", journal: "Journal", contra: "Contra" };
+async function vReg(kind, how, month) {
+  setTitle(false);
+  if (!REG[kind]) kind = "sales";
+  how = ["month", "bill", "ledger"].includes(how) ? how : "month";
+  const base = REG[kind];
+  if (S.regk !== kind) { S.regk = kind; S.regq = ""; }
+  let pp = periodParams();
+  if (month && /^\d{4}-\d{2}$/.test(month)) {
+    const [y, m] = month.split("-").map(Number);
+    pp = { from: `${month}-01`, to: iso(new Date(Date.UTC(y, m, 0))) };
+  } else month = "";
+  const add = ENTRY[kind] && can(ENTRY[kind][1]) ? `<a class="btn primary" href="#/new/${kind}">${ICON.plus}Add New</a>` : "";
+  const mo = await api(cpath("vmonths", { type: base, ...periodParams() }));
+  const tabs = `<div class="seg dseg" role="tablist">${[["month", "Month"], ["bill", "Bill"], ["ledger", "Ledger"]].map(([k, l]) =>
+    `<a role="tab" href="#/reg/${kind}/${k}" aria-selected="${k === how}">${l}</a>`).join("")}</div>`;
+  const head = deskHead(h(base), `<b class="dtot">${rupees(mo.v)}</b> · ${nf0.format(mo.n)} voucher${mo.n === 1 ? "" : "s"}`,
+    `${excelBtn("vouchers", { type: base, ...pp })}${add}`);
+  let body = "";
+  if (how === "month") {
+    const max = Math.max(1, ...mo.months.map((x) => Math.abs(x.v)));
+    body = dtable([{ t: "Month" }, { t: "Vouchers", w: "120px", r: true }, { t: "", w: "minmax(0, 1.2fr)", cls: "hidem" }, { t: "Amount", w: "170px", r: true }],
+      mo.months.map((x) => ({ href: `#/reg/${kind}/bill/${x.m}`, cells: [`<b>${monthName(x.m)}</b>`, nf0.format(x.n),
+        `<span class="dbar"><span style="width:${Math.max(1, Math.abs(x.v) / max * 100).toFixed(1)}%"></span></span>`, rupees(x.v)] })),
+      `No ${h(base.toLowerCase())} vouchers in this period.`);
+    view.innerHTML = `${head}<div class="dbar2">${tabs}${periodBar(mo.from, mo.to)}</div><section class="page dcard">${body}</section>`;
+    wirePeriod(mo.from, mo.to);
+    return;
+  }
+  if (how === "ledger") {
+    const d = await api(cpath("vparties", { type: base, ...pp, q: S.regq }));
+    body = dtable([{ t: "Party" }, { t: "Vouchers", w: "100px", r: true }, { t: "Last", w: "120px", r: true }, { t: "Amount", w: "160px", r: true }, { t: "Closing balance", w: "180px", r: true }, { t: "", w: "120px", cls: "acts" }],
+      d.parties.map((p) => ({ href: `#/ledger/${enc(p.party)}`, cells: [`<b>${h(p.party || "(no party)")}</b>`, nf0.format(p.n), dayLabel(p.last), rupees(p.v), drcr(p.closing), p.party ? ledActs(p.party) : ""] })),
+      "No parties in this period.");
+    view.innerHTML = `${head}<div class="dbar2">${tabs}${periodBar(mo.from, mo.to)}</div>
+      <section class="page dcard"><div class="dtools"><input class="dsearch" id="regq" type="search" placeholder="Search party" value="${h(S.regq)}" aria-label="Search party"></div>${body}</section>`;
+  } else {
+    const d = await api(cpath("vouchers", { type: base, ...pp, q: S.regq }));
+    let rows = d.vouchers.slice(), total = d.total;
+    const cols = [{ t: "Date", w: "110px" }, { t: "Name" }, { t: "Voucher Type", w: "minmax(0, .7fr)" }, { t: "Voucher No.", w: "130px" }, { t: "Amount", w: "150px", r: true }, { t: "Status", w: "110px" }, { t: "", w: "96px", cls: "acts" }];
+    const draw = () => {
+      $("#regbody").innerHTML = dtable(cols, rows.map((v) => ({ href: `#/voucher/${v.id}`, cls: v.status ? "dim" : "", cells: [dayLabel(v.date), `<b>${h(v.party || cleanNarr(v.narration) || v.vtype)}</b>`,
+        h(v.vtype), h(v.number), rupees(v.amount), v.status ? badge(v.status) : appBy(v) ? appBadge(v) : '<span class="dok">Saved</span>', vActs(v)] })), `No ${h(base.toLowerCase())} vouchers here.`)
+        + (rows.length < total ? `<button class="row more" id="regmore">Load ${Math.min(200, total - rows.length)} more (${nf0.format(rows.length)} of ${nf0.format(total)})</button>` : "");
+      const mb = $("#regmore");
+      if (mb) mb.onclick = async () => { mb.disabled = true; const x = await api(cpath("vouchers", { type: base, ...pp, q: S.regq, offset: rows.length })); rows = rows.concat(x.vouchers); total = x.total; draw(); };
+    };
+    view.innerHTML = `${head}<div class="dbar2">${tabs}${month ? `<div class="periodbar"><span class="plabel">Month</span><a class="chip on" href="#/reg/${kind}/month">${monthName(month)} ✕</a></div>` : periodBar(mo.from, mo.to)}</div>
+      <section class="page dcard"><div class="dtools"><input class="dsearch" id="regq" type="search" placeholder="Search party, voucher no. or amount" value="${h(S.regq)}" aria-label="Search vouchers"></div><div id="regbody"></div></section>`;
+    draw();
+  }
+  if (!month) wirePeriod(mo.from, mo.to);
+  const q = $("#regq");
+  if (q) q.onkeydown = (e) => { if (e.key === "Enter") { S.regq = q.value.trim(); route(); } };
+  if (q) q.onsearch = () => { if (!q.value && S.regq) { S.regq = ""; route(); } };
+}
+
+/* Receivables and Payables: one row a party, with credit days and how long they usually take to pay */
+const OUTF = { all: ["All", () => true], overdue: ["Overdue", (p) => p.overdue > 0.5], today: ["Due today", (p) => p.due_today > 0.5],
+  notdue: ["Not due", (p) => p.amount - p.overdue > 0.5 && p.overdue <= 0.5], nomobile: ["Mobile missing", (p) => !p.mobile], onacc: ["On account", (p) => p.amount < -0.5] };
+async function vOuts(kind, flt) {
+  setTitle(false);
+  kind = kind === "payable" ? "payable" : "receivable";
+  flt = OUTF[flt] ? flt : "all";
+  const rec = kind === "receivable", d = await api(cpath("desk_dues", { kind }));
+  const q = (S.outq || "").toLowerCase();
+  const list = d.parties.filter(OUTF[flt][1]).filter((p) => !q || p.name.toLowerCase().includes(q));
+  const tile = (l, v, cls = "") => `<div class="dtile ${cls}"><div class="l">${l}</div><div class="v">${rupees(v, false)}</div></div>`;
+  const cnt = (k) => d.parties.filter(OUTF[k][1]).length;
+  view.innerHTML = `${deskHead(rec ? "Receivables" : "Payables", `${d.parties.length} ${rec ? "customers" : "suppliers"}`,
+      `${excelBtn("outstanding", { kind })}<a class="btn" href="#/dues/${kind}">Bill-wise</a>${rec && can("dues") ? '<a class="btn primary" href="#/collect">Collect payments</a>' : ""}`)}
+    <div class="dtiles">${tile(rec ? "Total receivable" : "Total payable", d.total)}${tile("Overdue", d.overdue, "bad")}${tile("Due today", d.due_today)}${tile("Not due", d.not_due, "ok")}</div>
+    <section class="page dcard"><div class="dtools"><div class="toolbar" role="group" aria-label="Show">${Object.entries(OUTF).filter(([k]) => k !== "onacc" || cnt(k)).map(([k, [l]]) =>
+      `<a class="chip ${k === flt ? "on" : ""}" href="#/outs/${kind}/${k}">${l} <span class="cnt">${cnt(k)}</span></a>`).join("")}</div>
+      <input class="dsearch" id="outq" type="search" placeholder="Search ${rec ? "customer" : "supplier"}" value="${h(S.outq || "")}" aria-label="Search"></div>
+    ${dtable([{ t: rec ? "Customer" : "Supplier" }, { t: "Outstanding", w: "150px", r: true }, { t: "Overdue", w: "150px", r: true }, { t: "Credit days", w: "105px", r: true }, { t: "Avg pay days", w: "115px", r: true }, { t: "Bills", w: "70px", r: true }, { t: "", w: "120px", cls: "acts" }],
+      list.map((p) => ({ href: `#/ledger/${enc(p.name)}`, cells: [`<b>${h(p.name)}</b>${!p.mobile ? ' <span class="dwarn" title="No mobile number in Tally">No mobile</span>' : ""}`,
+        rupees(p.amount), p.overdue > 0.5 ? `<span class="od">${rupees(Math.min(p.overdue, Math.max(p.amount, 0)))}</span>` : "–", p.credit_days ?? "–",
+        p.avg_days == null ? "–" : `<span class="${p.credit_days != null && p.avg_days > p.credit_days ? "od" : ""}">${p.avg_days}</span>`, p.bills, ledActs(p.name)] })),
+      "Nobody here.")}</section>
+    <p class="hint">Average pay days: how many days, on average, the ${rec ? "customer" : "supplier"} has taken to settle a bill, oldest bill first, from their ledger in Tally. In red when slower than their credit days.</p>`;
+  const s = $("#outq");
+  s.oninput = () => { S.outq = s.value; clearTimeout(S.outt); S.outt = setTimeout(() => { const pos = s.selectionStart; vOuts(kind, flt).then(() => { const x = $("#outq"); x.focus(); x.setSelectionRange(pos, pos); }); }, 250); };
+}
+
+/* Parties: customers and suppliers in one table */
+const PARTYF = { all: ["All", () => true], active: ["Recent active", (p) => p.active], debtors: ["Sundry Debtors", (p) => p.debtor], creditors: ["Sundry Creditors", (p) => !p.debtor],
+  nomobile: ["Mobile missing", (p) => !p.mobile] };
+async function vPartyList(flt) {
+  setTitle(false);
+  flt = PARTYF[flt] ? flt : "all";
+  const d = await api(cpath("desk_parties"));
+  const q = (S.plq || "").toLowerCase();
+  const list = d.parties.filter(PARTYF[flt][1]).filter((p) => !q || p.name.toLowerCase().includes(q) || (p.gstin || "").toLowerCase().includes(q));
+  const add = ENTRY.party && can(ENTRY.party[1]) ? `<a class="btn primary" href="#/new/party">${ICON.plus}Add New</a>` : "";
+  view.innerHTML = `${deskHead("Parties", `${d.parties.length} customers and suppliers`, `<a class="btn" href="#/parties">All ledgers</a>${add}`)}
+    <div class="dtiles"><a class="dtile ok" href="#/outs/receivable"><div class="l">Receivables</div><div class="v">${rupees(d.receivable, false)}</div></a>
+      <a class="dtile bad" href="#/outs/payable"><div class="l">Payables</div><div class="v">${rupees(d.payable, false)}</div></a></div>
+    <section class="page dcard"><div class="dtools"><div class="toolbar" role="group" aria-label="Show">${Object.entries(PARTYF).map(([k, [l, f]]) =>
+      `<a class="chip ${k === flt ? "on" : ""}" href="#/partylist/${k}">${l} <span class="cnt">${d.parties.filter(f).length}</span></a>`).join("")}</div>
+      <input class="dsearch" id="plq" type="search" placeholder="Search name or GSTIN" value="${h(S.plq || "")}" aria-label="Search"></div>
+    ${dtable([{ t: "Name" }, { t: "Group", w: "minmax(0, .6fr)" }, { t: "Last sold / bought", w: "135px" }, { t: "Credit limit", w: "120px", r: true }, { t: "Credit days", w: "95px", r: true }, { t: "Closing balance", w: "160px", r: true }, { t: "", w: "120px", cls: "acts" }],
+      list.map((p) => ({ href: `#/ledger/${enc(p.name)}`, cells: [`<b>${h(p.name)}</b>${p.gstin ? `<div class="meta">${h(p.gstin)}</div>` : ""}`, h(p.group), dayLabel(p.last) || "–",
+        p.credit_limit ? rupees(p.credit_limit, false) : "–", p.credit_days ?? "–", drcr(p.closing), ledActs(p.name)] })), "No parties match.")}</section>`;
+  const s = $("#plq");
+  s.oninput = () => { S.plq = s.value; clearTimeout(S.plt); S.plt = setTimeout(() => { const pos = s.selectionStart; vPartyList(flt).then(() => { const x = $("#plq"); x.focus(); x.setSelectionRange(pos, pos); }); }, 250); };
+}
+
+/* Home on a computer: the dashboard cards */
+const AGECOL = ["#4caf1d", "#9ccc3c", "#f2c14e", "#f08a3c", "#e0533a", "#a8231a"];
+function gstDue() {
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  const next = (day) => { const d = new Date(t.getFullYear(), t.getMonth(), day); if (d < t) d.setMonth(d.getMonth() + 1); return d; };
+  return [["TDS / TCS payment", 7], ["GSTR-1 (monthly)", 11], ["GSTR-3B (monthly)", 20]].map(([l, day]) => {
+    const d = next(day), n = Math.round((d - t) / 864e5);
+    return `<div class="drow"><span>${l}</span><span class="dmeta">${d.getDate()} ${MON[d.getMonth()]}</span><b class="${n <= 3 ? "od" : ""}">${n === 0 ? "Today" : `in ${n} day${n === 1 ? "" : "s"}`}</b></div>`;
+  }).join("");
+}
+function donut(parts, colors) {
+  const tot = parts.reduce((s, x) => s + Math.max(0, x), 0) || 1, R = 15.9155;
+  let off = 25;
+  return `<svg viewBox="0 0 42 42" class="donut" aria-hidden="true"><circle cx="21" cy="21" r="${R}" fill="none" stroke="var(--lk-line)" stroke-width="6"/>${parts.map((x, i) => {
+    const p = Math.max(0, x) / tot * 100; const c = `<circle cx="21" cy="21" r="${R}" fill="none" stroke="${colors[i]}" stroke-width="6" stroke-dasharray="${p.toFixed(2)} ${(100 - p).toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/>`;
+    off -= p; return p > 0 ? c : ""; }).join("")}</svg>`;
+}
+async function deskHome() {
+  const el = $("#deskhome");
+  if (!el || !isWide() || !can("accounts")) return;
+  const at = location.hash, cid = S.cid;
+  if (S.deskc && S.deskc.cid === cid) deskDraw(S.deskc.d);       // last figures at once, fresh ones when they come
+  let d;
+  try { d = await api(cpath("desk")); } catch (e) { if (!$("#deskhome .page")) document.body.classList.remove("deskon"); return; }
+  S.deskc = { cid, d };
+  if (location.hash !== at || !$("#deskhome")) return;
+  deskDraw(d);
+}
+function deskDraw(d) {
+  const el = $("#deskhome");
+  if (!el) return;
+  const s = d.summary, a = d.attention;
+  const pct = (p) => p == null ? "" : `<span class="dpct ${p >= 0 ? "up" : "down"}">${p >= 0 ? "▲" : "▼"} ${Math.abs(p)}% vs last month</span>`;
+  const mx = Math.max(1, ...d.months.map((m) => Math.max(m.sales, m.receipt)));
+  const ageTot = d.ages.reduce((t, x) => t + x.amount, 0);
+  const TOP = [["customers", "Customers"], ["suppliers", "Suppliers"], ["items_qty", "Items sold by qty"], ["items_value", "Items sold by value"]];
+  S.dtop = S.dtop || "customers"; S.dday = S.dday || d.today;
+  const yest = Object.keys(d.days).find((k) => k !== d.today);
+  const topList = () => {
+    const rows = d.top[S.dtop] || [], m = Math.max(1, ...rows.map((r) => S.dtop === "items_qty" ? r.qty : r.value));
+    return rows.map((r, i) => `<a class="dtop" href="${S.dtop.startsWith("items") ? `#/item/${enc(r.name)}` : `#/ledger/${enc(r.name)}`}"><span class="n">${i + 1}</span><span class="nm">${h(r.name)}
+      <span class="dbar"><span style="width:${((S.dtop === "items_qty" ? r.qty : r.value) / m * 100).toFixed(1)}%"></span></span></span>
+      <b>${S.dtop === "items_qty" ? qty(r.qty, r.unit) : short(r.value)}</b></a>`).join("") || '<div class="empty">Nothing yet.</div>';
+  };
+  const dayList = () => {
+    const rows = d.days[S.dday] || [];
+    return rows.map((r) => `<a class="drow" href="#/daybook?type=${enc(r.base)}"><span>${h(r.base)}</span><span class="dmeta">${r.count} voucher${r.count === 1 ? "" : "s"}</span><b>${rupees(r.amount, false)}</b></a>`).join("")
+      || `<div class="empty">No vouchers ${S.dday === d.today ? "today" : "yesterday"}.</div>`;
+  };
+  el.innerHTML = `
+    <section class="page dcard dsum"><div class="dct">Summary <span class="dmeta">as on today</span></div><div class="dsumrow">
+      <a href="#/cashbook"><span>Cash</span><b>${short(s.cash)}</b></a><a href="#/cashbook"><span>Bank</span><b>${short(s.bank)}</b></a>
+      <a href="#/stock"><span>Inventory</span><b>${short(s.inventory)}</b></a><a href="#/outs/receivable"><span>Receivables</span><b>${short(s.receivable)}</b></a>
+      <a href="#/outs/payable"><span>Payables</span><b>${short(s.payable)}</b></a></div></section>
+    <section class="page dcard datt"><div class="dct">Need attention</div>
+      <a class="drow" href="#/lost"><span>Inactive customers</span><span class="dmeta">stopped buying</span><b>${a.inactive_customers}</b></a>
+      <a class="drow" href="#/analysis/slow"><span>Inactive stock</span><span class="dmeta">no movement in 90 days${a.idle_value ? ` · ${short(a.idle_value)}` : ""}</span><b>${a.inactive_stock}</b></a>
+      <a class="drow" href="#/outs/receivable/nomobile"><span>Payment reminders</span><span class="dmeta">customers who owe, mobile missing</span><b>${a.no_mobile}</b></a>
+      <div class="drow"><span>Email missing</span><span class="dmeta">customers who owe</span><b>${a.no_email}</b></div></section>
+    <section class="page dcard dsr"><div class="dct">Sales &amp; Receipt <span class="dmeta">last 12 months</span></div>
+      <div class="dsrh"><a href="#/reg/sales"><span>Sales this month</span><b>${short(d.sales_month)}</b>${pct(d.sales_pct)}</a>
+        <a href="#/reg/receipt"><span>Receipt this month</span><b>${short(d.receipt_month)}</b>${pct(d.receipt_pct)}</a></div>
+      <div class="dchart">${d.months.map((m) => `<div class="dcol" title="${monthName(m.month)}: sales ${rupees(m.sales, false)}, receipts ${rupees(m.receipt, false)}">
+        <div class="dbars"><span class="s" style="height:${(Math.max(0, m.sales) / mx * 100).toFixed(1)}%"></span><span class="r" style="height:${(m.receipt / mx * 100).toFixed(1)}%"></span></div>
+        <span class="dml">${MON[+m.month.slice(5) - 1]}</span></div>`).join("")}</div>
+      <div class="dleg"><span><i class="s"></i>Sales</span><span><i class="r"></i>Receipt</span></div></section>
+    <section class="page dcard drec"><div class="dct">Receivables <a href="#/outs/receivable">View all</a></div>
+      <div class="ddon">${donut(d.ages.map((x) => x.amount), AGECOL)}<div class="ddc"><span>Total</span><b>${short(ageTot)}</b></div></div>
+      <div class="dlegs">${d.ages.map((x, i) => `<div><i style="background:${AGECOL[i]}"></i><span>${x.label}</span><b>${short(x.amount)}</b></div>`).join("")}</div>
+      <div class="dproj"><a href="#/outs/receivable/overdue"><span>Total overdue</span><b class="od">${short(d.overdue)}</b></a><a href="#/duedates"><span>Due in 15 days</span><b>${short(d.due15)}</b></a><a href="#/duedates"><span>Due in 16 to 60 days</span><b>${short(d.due60)}</b></a></div></section>
+    <section class="page dcard dtopc"><div class="dct">Top 10</div><div class="dtabs" role="tablist">${TOP.map(([k, l]) => `<button role="tab" data-dt="${k}" aria-selected="${k === S.dtop}">${l}</button>`).join("")}</div><div id="dtopl">${topList()}</div></section>
+    <section class="page dcard ddb"><div class="dct">Day Book <a href="#/daybook">Open</a></div><div class="dtabs" role="tablist"><button role="tab" data-dd="${d.today}" aria-selected="${S.dday === d.today}">Today</button>${yest ? `<button role="tab" data-dd="${yest}" aria-selected="${S.dday === yest}">Yesterday</button>` : ""}</div><div id="ddl">${dayList()}</div>
+      <div class="dct" style="margin-top:14px">GST and TDS due dates</div>${gstDue()}<p class="hint" style="margin:6px 0 0">Usual dates for monthly filers; check the portal for extensions.</p></section>`;
+  document.body.classList.add("deskon");
+  el.querySelectorAll("[data-dt]").forEach((b) => b.onclick = () => { S.dtop = b.dataset.dt; el.querySelectorAll("[data-dt]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); $("#dtopl").innerHTML = topList(); });
+  el.querySelectorAll("[data-dd]").forEach((b) => b.onclick = () => { S.dday = b.dataset.dd; el.querySelectorAll("[data-dd]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); $("#ddl").innerHTML = dayList(); });
+}
+
 async function route() {
   offlineSeen = false;
   const [path, qs] = location.hash.slice(1).split("?");
@@ -5369,6 +5672,9 @@ async function route() {
       case "sales": await vSales(parts[1] === "purchase" ? "purchase" : "sales"); break;
       case "day": await vDay(parts[1], parts[2]); break;
       case "vouchers": await vVouchers(); break;
+      case "reg": await vReg(parts[1], parts[2], parts[3]); break;
+      case "outs": await vOuts(parts[1], parts[2]); break;
+      case "partylist": await vPartyList(parts[1]); break;
       case "whatsnew": await vWhatsNew(); break;
       case "duedates": await vDueDates(parts[1]); break;
       case "reorder": await vReorder(); break;
@@ -5419,7 +5725,8 @@ async function start() {
     if (location.pathname !== "/") history.replaceState(null, "", "/" + location.hash);   /* from /login back to the main address */
     renderAccount(); await loadCompanies(); } catch (e) { return fail(e); }
   applyTabs();
-  $("#tabs").hidden = false;
+  $("#tabs").hidden = false; $("#side").hidden = false;
+  wireTopSearch();
   route();
   setTimeout(autoOffline, 4000);
   outboxBar(); flushOutbox();

@@ -46,6 +46,7 @@ import crm
 import emailer
 import greetings
 import bizpage
+import desk
 import interest
 import gstr1
 import gstr3b
@@ -64,7 +65,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.11"
+APP_VERSION = "5.0.12"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -357,7 +358,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         need = {"dashboard": "accounts", "daily": "sales", "group": "accounts", "stock": "stock", "stock_item": "stock", "godowns": "stock",
                 "outstanding": "dues", "collections": "dues", "followup": "dues", "vouchers": "vouchers", "daybook": "vouchers", "vmonths": "vouchers", "vparties": "vouchers",
-                "tb": "accounts", "expenses": "accounts", "topitems": "accounts", "overview": "accounts", "lkdash": "accounts",
+                "tb": "accounts", "expenses": "accounts", "topitems": "accounts", "overview": "accounts", "lkdash": "accounts", "desk": "accounts", "desk_dues": "dues",
                 "pl": "accounts", "bs": "accounts", "cashbank": "accounts", "a_parties": "accounts",
                 "a_items": "accounts", "a_years": "accounts", "a_slow": "accounts", "brs": "accounts", "voucher_ids": "vouchers",
                 "duedates": "dues", "reminders": "dues", "compare": "accounts",
@@ -373,7 +374,7 @@ class Handler(BaseHTTPRequestHandler):
                 return False
         if what in need:
             return users.can(u, need[what])
-        if what == "ledgers":
+        if what in ("ledgers", "desk_parties"):
             return users.can(u, "ledgers") or users.can(u, "parties")
         if what in ("ledger", "ledger_pdf", "interest"):
             return users.can(u, "ledgers") or (users.can(u, "parties") and unquote(q.get("name", "")) in store.party_names(cid))
@@ -1867,6 +1868,15 @@ document.getElementById("a").addEventListener("change", function () {{
             out = lkreports.sales_overview(cid, q.get("by", "month"), f, t, q.get("kind", "sales"))
         elif what == "lkdash":
             out = lkreports.dashboard(cid, f, t)
+        elif what == "desk":
+            out = desk.home(cid)
+        elif what == "desk_dues":
+            out = desk.dues(cid, "payable" if q.get("kind") == "payable" else "receivable")
+        elif what == "desk_parties":
+            out = desk.parties(cid)
+            if not users.can(u, "ledgers"):          # staff who see only parties
+                names = store.party_names(cid)
+                out["parties"] = [p for p in out["parties"] if p["name"] in names]
         elif what == "vparties":
             out = store.voucher_parties(cid, q.get("type", ""), f, t, q.get("q", ""))
         elif what == "daybook":

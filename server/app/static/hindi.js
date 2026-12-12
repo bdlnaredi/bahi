@@ -74,9 +74,9 @@ const HI = {
   "My Entries": "मेरी एंट्री", "Financial Reports": "वित्तीय रिपोर्ट", "Top Reports": "टॉप रिपोर्ट", "Sales Overview": "बिक्री सारांश",
   "Stock Reports": "स्टॉक रिपोर्ट", "GST Reports": "जीएसटी रिपोर्ट", "More": "और", "Create Transaction": "एंट्री बनाएँ", "Credit Note": "क्रेडिट नोट",
   "Debit Note": "डेबिट नोट", "Delivery Note": "डिलीवरी नोट", "Receipt Note": "रसीद नोट", "Purchase Order": "खरीद ऑर्डर", "Stock Journal": "स्टॉक जर्नल",
-  "Physical Stock": "भौतिक स्टॉक", "Party": "पार्टी", "Quotation": "कोटेशन",
+  "Physical Stock": "भौतिक स्टॉक", "Quotation": "कोटेशन",
   "Changed in Tally": "Tally में बदला गया", "Edited": "बदला गया", "Deleted": "हटाया गया", "Cancelled": "रद्द",
-  "Waiting on this phone": "इस फ़ोन पर रुकी हुई", "Send now": "अभी भेजें", "Delete": "हटाएँ",
+  "Waiting on this phone": "इस फ़ोन पर रुकी हुई", "Send now": "अभी भेजें",
   "Interest": "ब्याज", "Calculate interest": "ब्याज की गणना करें", "Interest parameters": "ब्याज की शर्तें", "Save for this ledger": "इस लेजर के लिए सेव करें",
   "Logo and signature": "लोगो और हस्ताक्षर", "Logo": "लोगो", "Signature": "हस्ताक्षर", "Remove": "हटाएँ",
   "WhatsApp statement bot": "व्हाट्सऐप स्टेटमेंट बॉट", "Check connection": "कनेक्शन जाँचें", "Recent requests": "हाल के अनुरोध",
@@ -95,6 +95,8 @@ const HI = {
   "Greetings": "शुभकामनाएँ", "Festival Greetings": "त्योहार की शुभकामनाएँ", "Share card": "कार्ड भेजें", "Download": "डाउनलोड", "Copy": "कॉपी",
   "Bought this year": "इस साल खरीदा", "All customers": "सभी ग्राहक", "Suppliers": "सप्लायर", "Festivals and dates": "त्योहार और तारीखें",
   "Add your own occasion": "अपना अवसर जोड़ें", "Business web page": "बिज़नेस वेब पेज", "Bahi design": "Bahi डिज़ाइन", "Your photo": "आपकी फ़ोटो", "Pick a photo": "फ़ोटो चुनें", "Change photo": "फ़ोटो बदलें", "White background behind the logo": "लोगो के पीछे सफ़ेद पृष्ठभूमि", "Dark band behind the words": "शब्दों के पीछे गहरी पट्टी", "Business name under the message": "संदेश के नीचे बिज़नेस का नाम", "Text size": "अक्षर का आकार", "Holidays": "छुट्टियाँ", "Weekly off": "साप्ताहिक छुट्टी", "Every other week": "हर दूसरे हफ़्ते", "Every month": "हर महीने", "Moon days": "अमावस्या / पूर्णिमा", "Other days off": "अन्य छुट्टियाँ", "Next days off": "आने वाली छुट्टियाँ",
+  // computer layout
+  "Dashboard": "डैशबोर्ड", "Parties": "पार्टियां", "Need attention": "ध्यान दें", "Top 10": "टॉप 10", "Create Vouchers": "वाउचर बनाएं", "Configurations": "सेटिंग्स", "Data Backup": "डेटा बैकअप", "Collect Payments": "भुगतान वसूली", "Sales Order": "बिक्री ऑर्डर", "Avg pay days": "औसत भुगतान दिन", "Credit days": "क्रेडिट दिन", "Due today": "आज देय", "Not due": "अभी देय नहीं", "Mobile missing": "मोबाइल नहीं", "Month": "महीना", "Bill": "बिल", "Ledger": "लेजर", "Add New": "नया जोड़ें", "Inventory": "स्टॉक", "Inactive customers": "निष्क्रिय ग्राहक", "Inactive stock": "निष्क्रिय स्टॉक", "Yesterday": "कल", "Customers": "ग्राहक", "Cash & Bank": "नकद और बैंक", "Sundry Debtors": "देनदार", "Sundry Creditors": "लेनदार", "Closing balance": "अंतिम बैलेंस", "Total receivable": "कुल मिलना है", "Total payable": "कुल देना है", "Bill-wise": "बिल के हिसाब से", "All ledgers": "सारे लेजर",
 };
 const HI_ATTR = { "Search items": "आइटम खोजें", "Find an item": "आइटम खोजें", "Search": "खोजें", "Search ledgers": "लेजर खोजें", "Search vouchers": "वाउचर खोजें" };
 

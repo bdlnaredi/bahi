@@ -2,6 +2,14 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.12 (12 December 2026)
+
+- **On a computer, Bahi now looks like Livekeeping's web app:** a dark menu on the left with groups that open (Sales, Purchase, Cash & Bank, Items, GST, Reports, My Entries ...), Create Vouchers at the top, and a white top bar with the company, when it last synced, a search box and your account. The phone layout is unchanged.
+- **Dashboard cards on a computer:** Summary (cash, bank, stock, receivables, payables), Need attention (inactive customers and stock, customers who owe with no mobile or email), Sales & Receipt for 12 months, Receivables by age of bill with what falls due in 15 and 60 days, Top 10 customers, suppliers and items, Day Book for today and yesterday, and GST and TDS due dates.
+- **New screens for each voucher type** (Sales, Credit Note, Receipt, Purchase, Debit Note, Payment, orders and notes): by Month, by Bill or by Ledger, with Excel and Add New.
+- **Receivables and Payables table** with credit days and average pay days, filtered by overdue, due today, not due or mobile missing.
+- **Parties table**: customers and suppliers with last sale or purchase date, credit limit and days, and closing balance.
+
 ## 5.0.11 (12 December 2026)
 
 - **Business web page:** a switch to show or hide your WhatsApp number (and the WhatsApp us button) on the website, and a box to type the number if it isn't the one connected to Bahi.
