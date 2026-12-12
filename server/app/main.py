@@ -65,7 +65,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.15"
+APP_VERSION = "5.0.16"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -454,9 +454,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.party_email_post(path)
             if path.startswith("/p/") and method == "GET":
                 return self.party_page(path, q)
-            if path in ("/about", "/about/", "/privacy", "/privacy-policy", "/data-deletion") and method == "GET":
+            if path in ("/about", "/about/", "/privacy", "/privacy-policy", "/data-deletion", "/terms", "/terms-of-service") and method == "GET":
                 # the business's public pages (home page, privacy policy, how to delete your data): no login
-                page = bizpage.about if path.startswith("/about") else bizpage.deletion if path == "/data-deletion" else bizpage.privacy
+                page = bizpage.about if path.startswith("/about") else bizpage.deletion if path == "/data-deletion" else \
+                    bizpage.terms if path.startswith("/terms") else bizpage.privacy
                 return self.send_html(page(), public=True)
             if path == "/about/logo.png" and method == "GET":
                 lp = bizpage.logo_path()

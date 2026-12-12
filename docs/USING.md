@@ -312,11 +312,12 @@ Staff need **CRM** (follow-ups, enquiries, notes, timeline) and/or **WhatsApp in
 
 ## Business web page, privacy policy and data deletion
 
-**Settings → Business web page.** Three public pages anyone can open without logging in:
+**Settings → Business web page.** Public pages anyone can open without logging in:
 
 - **`/about`:** a home page for your business, with your logo, name, a line about you, what you deal in, address with a map link, phone, WhatsApp, email, opening hours, GSTIN and the year you started. Use it as your website for Meta, Google or visiting cards.
 - **Show WhatsApp number on the website:** a switch in the same settings. On, the page shows a green **WhatsApp us** button and the number; off, both are hidden (the data-deletion page then just says "our business WhatsApp number"). The number is the one you type under **WhatsApp number**, or your connected WhatsApp number if you leave that empty.
 - **`/privacy`:** a privacy policy that says what Bahi keeps (account records, WhatsApp messages, staff notes), how it's used, that it isn't sold or shared (except with Meta, which carries WhatsApp messages, and when the law requires), where it's kept and for how long.
+- **`/terms`:** terms of service for your website, customer account links, UPI payments and WhatsApp number (Google asks for it when you publish your own Google app for Drive backups).
 - **`/data-deletion`:** how a customer gets their data deleted. They send **DELETE MY DATA** (or **मेरा डेटा हटाओ**) to your WhatsApp number, and Bahi deletes their WhatsApp messages, request history and enquiries straight away, then confirms on WhatsApp. Bills and payments stay in Tally, as tax law requires. This works even with the statement bot switched off.
 
 **Holidays** (in the same settings, under Holidays):
@@ -330,7 +331,7 @@ The home page then shows **Open today** or **Closed today** (with the reason), t
 
 Your **main address** shows the same home page to anyone who isn't logged in, with a **Login** button at the top that opens the sign-in (at `/login`); after logging in you're back at the main address in the app, and logging out brings you back to the home page. The Android app skips the home page and opens its sign-in straight away. (If Cloudflare Access sits in front of Bahi, visitors meet Cloudflare's sign-in first; Bahi's own login protects the app either way.)
 
-Meta asks for all three before it approves the WhatsApp app. Paste them in your Meta app under **App settings → Basic** (privacy policy URL, user data deletion URL, and the home page as the website). Nothing from your Tally books is shown on these pages. If Bahi is behind Cloudflare Access, add a Bypass rule for `/about`, `/privacy` and `/data-deletion`.
+Meta asks for all three before it approves the WhatsApp app. Paste them in your Meta app under **App settings → Basic** (privacy policy URL, user data deletion URL, and the home page as the website). Nothing from your Tally books is shown on these pages. If Bahi is behind Cloudflare Access, add a Bypass rule for `/about`, `/privacy`, `/terms` and `/data-deletion`.
 
 ## Logo and signature on PDFs
 
@@ -536,7 +537,7 @@ If a copy to Google Drive or OneDrive fails because the server had no internet a
 
 1. At [console.cloud.google.com](https://console.cloud.google.com/projectcreate), with the Google account whose Drive you want, create a project named Bahi.
 2. Enable the **Google Drive API** (search for it in the top bar).
-3. **Google Auth Platform → Get started:** app name Bahi, your email, Audience **External**, then Create.
+3. **Google Auth Platform → Get started:** app name Bahi, your email, Audience **External**, then Create. Then in **Branding**, give the app home page `https://your-bahi-address/about`, privacy policy `/privacy` and terms of service `/terms`, and add your domain under Authorized domains. The privacy policy says how Bahi uses the Google Drive access (only for your own backups), as Google requires.
 4. **Audience → Publish app.** While the app says "Testing", Google ends the sign-in after 7 days.
 5. **Clients → Create client → Web application**, and under Authorized redirect URIs add the address Settings shows (`https://your-bahi-address/api/cloud/google/callback`). Copy the Client ID and Client secret.
 6. Paste both in Settings, **Save**, then **Sign in with Google**. Google says it hasn't verified the app: it's yours, so press Advanced, Go to Bahi, Continue.

@@ -74,7 +74,8 @@ def logo_path():
     c = _logo_company()
     return brand.path(c, "logo") if c and brand.has(c, "logo") else None
 
-UPDATED = "30 November 2026"
+UPDATED = "12 December 2026"
+TERMS_UPDATED = "12 December 2026"
 
 
 def _biz():
@@ -124,7 +125,7 @@ a{{color:var(--acc)}}.box{{border-left:4px solid var(--acc);background:color-mix
 code{{font-size:15px;background:color-mix(in srgb,var(--ink) 8%,transparent);padding:2px 6px;border-radius:6px}}
 footer{{color:var(--ink2);font-size:14px;margin-top:18px;text-align:center}}
 </style></head><body><main><div class="card">{body}</div>
-<footer><a href="/about">{e(b["name"])}</a> · <a href="/privacy">Privacy policy</a> · <a href="/data-deletion">Delete your data</a></footer></main></body></html>"""
+<footer><a href="/about">{e(b["name"])}</a> · <a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of service</a> · <a href="/data-deletion">Delete your data</a></footer></main></body></html>"""
 
 
 def privacy():
@@ -148,10 +149,21 @@ notes), our replies, and whether a message was delivered and read.</li>
 <p>We do <b>not</b> sell your information, use it for advertising, or share it with anyone else except:</p><ul>
 <li><b>Meta (WhatsApp)</b>, which carries the messages between us. It handles them under
 <a href="https://www.whatsapp.com/legal/privacy-policy" rel="noopener">WhatsApp's privacy policy</a>.</li>
+<li><b>Google or Microsoft</b>, which store the owner's backup copy in their Drive (see below).</li>
 <li><b>Government authorities</b>, when the law requires it (for example GST and income tax).</li></ul>
 <h2>Where it's kept and who can see it</h2>
 <p>On our own server, reached only over an encrypted connection (https). Only the owner and the staff the owner allows
-can see it, each with their own password. We don't send it to any other company's cloud.</p>
+can see it, each with their own password. A backup copy of our server's data is kept in the business owner's own Google
+Drive or Microsoft OneDrive account, so our records survive if the server is lost; nobody else can open it.</p>
+<h2>Google account data</h2>
+<p>Our software (Bahi) connects to Google only with the business owner's own Google account, to copy and bring back
+its backups in the owner's Google Drive. It does not sign in customers with Google and does not read anyone else's Google
+data. The Google Drive access is used only to store, list and fetch these backup files; it is never sold, never used
+for advertising, and never shared with anyone. The owner can remove the access at any time at
+<a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>.
+Bahi's use of information received from Google APIs adheres to the
+<a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>,
+including the Limited Use requirements.</p>
 <h2>How long we keep it</h2><ul>
 <li>WhatsApp messages: as long as you deal with us, or until you ask us to delete them.</li>
 <li>Bills, payments and other accounting records: for as long as Indian GST and income-tax law requires us to keep
@@ -163,6 +175,49 @@ not to send you reminders or greetings. To delete your WhatsApp data, see <a hre
 <h2>Changes</h2><p>If we change this policy, we'll update this page and the date at the top.</p>
 <h2>Contact us</h2><p>{_contact(b, e)}</p>"""
     return _page("Privacy policy", body, b)
+
+
+def terms():
+    b, e = _biz(), html.escape
+    n = e(b["name"])
+    body = f"""<h1>Terms of service</h1><p class="sub">{n} · last updated {TERMS_UPDATED}</p>
+<p>These terms apply when you use the online services of {n} ("we", "us"): this website, the account link we send you
+(to see your statement, pending bills and invoices, pay by UPI, or give us your email), and our WhatsApp Business
+number. By using them you agree to these terms. Buying goods from us is also governed by the bill or agreement for that
+sale.</p>
+<h2>What the services are for</h2><ul>
+<li>Seeing your account with us: statement, balance, pending bills and invoices.</li>
+<li>Paying us by UPI, and getting your receipts and invoices on WhatsApp or by email.</li>
+<li>Asking us questions and placing enquiries on WhatsApp.</li></ul>
+<h2>Your account link</h2>
+<p>The link we send you is personal. Anyone who has it can see your account with us, so please don't share it. If you
+think someone else has it, tell us and we'll stop it and send you a new one.</p>
+<h2>Accuracy of your account</h2>
+<p>Your statement and bills come from our accounting books. We try to keep them correct and up to date, but they can be
+a little behind our books. If something looks wrong, tell us and we'll check it. Our books and the signed bills are the
+final record.</p>
+<h2>Payments</h2>
+<p>UPI payments go from your bank straight to ours; we never see your UPI PIN or bank details. A payment counts once
+it reaches our account and is entered in our books. Keep your UPI transaction reference until it shows on your
+statement.</p>
+<h2>Messages from us</h2>
+<p>We may send you your statement, payment reminders, receipts, invoices and festival greetings on WhatsApp, SMS or
+email. Tell us any time to stop reminders or greetings. See our <a href="/privacy">privacy policy</a> for what we keep
+and <a href="/data-deletion">how to delete your data</a>.</p>
+<h2>Fair use</h2>
+<p>Please don't try to open other people's accounts, overload or break the services, or use them for anything unlawful.
+We may stop access for anyone who does.</p>
+<h2>Availability</h2>
+<p>We run these services on our own server and try to keep them working, but they may sometimes be unavailable, for
+example during maintenance or internet outages. We aren't responsible for losses caused by such breaks; you can always
+contact us directly.</p>
+<h2>Changes</h2>
+<p>We may update these terms. The date at the top shows the latest version; using the services after a change means
+you accept it.</p>
+<h2>Law</h2>
+<p>These terms are governed by the laws of India.</p>
+<h2>Contact us</h2><p>{_contact(b, e)}</p>"""
+    return _page("Terms of service", body, b)
 
 
 def deletion():

@@ -2,6 +2,12 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.16 (12 December 2026)
+
+- **Terms of service page** at `/terms`, next to the home page, privacy policy and data deletion pages (Google asks for all three when you publish your own Google app).
+- **Privacy policy** now says that a backup copy is kept in the owner's Google Drive or OneDrive, and how Bahi uses Google Drive access (only the owner's own backups, under Google's Limited Use rules).
+- **Use your own Google app** steps now include the Branding links to fill in.
+
 ## 5.0.15 (12 December 2026)
 
 - **Google Drive backups with your own Google app:** when Google refuses rclone's shared app ("This app has reached its sign-in rate limit"), set up your own free Google app once (Settings → Backups → Use your own Google app, with step-by-step help) and sign in to Google Drive from Bahi's Settings in any browser, without the Tally PC. Backups stay in the same Drive folder.

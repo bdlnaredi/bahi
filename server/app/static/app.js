@@ -3184,6 +3184,7 @@ async function cloudSection() {
       <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a>, sign in with the Google account whose Drive you want, and create a project named <b>Bahi</b>.</li>
       <li>Search the top bar for <b>Google Drive API</b>, open it and press <b>Enable</b>.</li>
       <li>Open <b>Google Auth Platform</b> (search "OAuth consent") and press <b>Get started</b>: app name <b>Bahi</b>, your email as support email, Audience <b>External</b>, your email as contact, agree, <b>Create</b>.</li>
+      <li>In <b>Branding</b>, fill the app links with your Bahi pages: home page <code>${h(location.origin)}/about</code>, privacy policy <code>${h(location.origin)}/privacy</code>, terms of service <code>${h(location.origin)}/terms</code>. Under <b>Authorized domains</b> add your domain (<code>${h(location.hostname.split(".").slice(-2).join("."))}</code>). Save.</li>
       <li>In <b>Audience</b>, press <b>Publish app</b> and confirm. (While it says "Testing", Google ends the sign-in after 7 days.)</li>
       <li>In <b>Clients</b>, press <b>Create client</b>, type <b>Web application</b>, and under <b>Authorized redirect URIs</b> add this address exactly:
         <div class="bplink"><code>${h(redir)}</code><button class="chip" type="button" data-copy="${h(redir)}">Copy</button></div>
@@ -3417,8 +3418,8 @@ async function bizpageSection() {
   const o = location.origin;
   const link = (p, t) => `<div class="bplink"><div><b>${t}</b><div class="meta">${h(o + p)}</div></div><span style="display:flex;gap:6px"><button class="chip" type="button" data-copy="${h(o + p)}">Copy</button><a class="chip" href="${p}" target="_blank" rel="noopener">Open</a></span></div>`;
   el.innerHTML = `<div class="block-title"><span>Business web page</span></div>
-    <div class="info">Three public pages anyone can open without logging in: a page about your business, your privacy policy and how a customer gets their data deleted. Use the first as your website (Meta, Google, visiting cards) and give the other two to Meta for the WhatsApp app. Nothing from your Tally books is shown on them. Anyone who opens your main address (${h(o)}) without being logged in sees the home page too, with a <b>Login</b> button for you and your staff.</div>
-    <div style="padding:0 14px">${link("/about", "Home page")}${link("/privacy", "Privacy policy")}${link("/data-deletion", "Data deletion")}</div>
+    <div class="info">Public pages anyone can open without logging in: a page about your business, your privacy policy, your terms of service and how a customer gets their data deleted. Use the first as your website (Meta, Google, visiting cards) and give the other two to Meta for the WhatsApp app. Nothing from your Tally books is shown on them. Anyone who opens your main address (${h(o)}) without being logged in sees the home page too, with a <b>Login</b> button for you and your staff.</div>
+    <div style="padding:0 14px">${link("/about", "Home page")}${link("/privacy", "Privacy policy")}${link("/terms", "Terms of service")}${link("/data-deletion", "Data deletion")}</div>
     <form class="form" id="bpf">
       <label>Business name<input name="name" maxlength="120" value="${h(d.name)}" placeholder="${h(d.default_name)}"></label>
       <label>One line about you<input name="tagline" maxlength="160" value="${h(d.tagline)}" placeholder="e.g. Wholesale grocery and kirana since 1998"></label>
@@ -3436,7 +3437,7 @@ async function bizpageSection() {
       <fieldset class="hol" id="hol"><legend>Holidays</legend><div id="holbody"></div></fieldset>
       <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button></div>
       <div class="msg" id="bpmsg" role="status"></div></form>
-    <p class="hint" style="padding:0 14px 14px">If Bahi is behind Cloudflare Access, add a <b>Bypass</b> rule for <code>/about</code>, <code>/privacy</code> and <code>/data-deletion</code> so others can open them. Your login stays protected.</p>`;
+    <p class="hint" style="padding:0 14px 14px">If Bahi is behind Cloudflare Access, add a <b>Bypass</b> rule for <code>/about</code>, <code>/privacy</code>, <code>/terms</code> and <code>/data-deletion</code> so others can open them. Your login stays protected.</p>`;
   el.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy); toast("Copied."); });
   // holidays: kept here while you edit, sent with Save
   const H = JSON.parse(JSON.stringify(d.holidays || {}));
