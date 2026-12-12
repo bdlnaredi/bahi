@@ -57,7 +57,8 @@ def status():
     s = _state()
     on = bool(s.get("kind")) and os.path.exists(CONF)
     return {"on": on, "kind": s.get("kind", ""), "service": KINDS.get(s.get("kind", ""), ""), "folder": folder(),
-            "keep": KEEP, "last": s.get("last"), "connected": s.get("connected"), "rclone": available(), "tally": s.get("tally")}
+            "keep": KEEP, "last": s.get("last"), "connected": s.get("connected"), "rclone": available(), "tally": s.get("tally"),
+            "own_app": bool(s.get("own_app")) and on, "gapp": google_app()}
 
 
 def token_from(text):
@@ -74,13 +75,15 @@ def token_from(text):
     return tok
 
 
-def connect(kind, text, label=""):
+def connect(kind, text, label="", client=None, keep_folder=False):
     if kind not in KINDS:
         raise ValueError("Choose Google Drive or OneDrive.")
     tok = token_from(text)
     lines = ["[cloud]"]
     if kind == "drive":
         lines += ["type = drive", "scope = drive"]
+        if client:                     # the owner's own Google app, instead of rclone's shared one
+            lines += [f"client_id = {client[0]}", f"client_secret = {client[1]}"]
     else:
         # OneDrive needs to know which drive: the signed-in account's own
         req = urllib.request.Request("https://graph.microsoft.com/v1.0/me/drive",
@@ -96,7 +99,9 @@ def connect(kind, text, label=""):
     label = re.sub(r"[^A-Za-z0-9 .\-]", "", label or "")[:60].strip()
     with _lock:
         s0 = _state()
-        s0["folder"] = f"Bahi Backups ({label})" if label else "Bahi Backups"
+        if not keep_folder:
+            s0["folder"] = f"Bahi Backups ({label})" if label else "Bahi Backups"
+        s0["own_app"] = bool(client)
         _save(s0)
         os.makedirs(CONF_DIR, exist_ok=True)
         with open(CONF + ".tmp", "w") as f:
@@ -235,3 +240,80 @@ def fetch(name, dest_dir):
     os.makedirs(dest_dir, exist_ok=True)
     _rclone("copyto", f"cloud:{folder()}/{name}", os.path.join(dest_dir, name))
     return name
+
+
+# ---------------------------------------------------------------- the owner's own Google app
+# Signing in through rclone's shared Google app can hit Google's sign-in rate limit ("This app has reached its sign-in
+# rate limit"). With their own OAuth client (Google Cloud Console, type Web application) the owner signs in from
+# Settings in any browser: Google sends them back to /api/cloud/google/callback, and the server keeps the token.
+GSCOPE = "https://www.googleapis.com/auth/drive"
+
+
+def google_app():
+    g = _state().get("gapp") or {}
+    return {"client_id": g.get("id", ""), "has_secret": bool(g.get("secret"))}
+
+
+def save_google_app(client_id, secret):
+    client_id, secret = (client_id or "").strip(), (secret or "").strip()
+    if client_id and not re.match(r"^[\w.-]+\.apps\.googleusercontent\.com$", client_id):
+        raise ValueError("The Client ID ends with .apps.googleusercontent.com. Copy it from Google Cloud Console → Credentials.")
+    with _lock:
+        s = _state()
+        g = s.get("gapp") or {}
+        if not client_id:
+            s.pop("gapp", None)
+        else:
+            s["gapp"] = {"id": client_id, "secret": secret or (g.get("secret") if g.get("id") == client_id else "")}
+            if not s["gapp"]["secret"]:
+                raise ValueError("Paste the Client secret too.")
+        _save(s)
+    return google_app()
+
+
+def google_start(redirect):
+    import secrets as _sec
+    import urllib.parse
+    g = _state().get("gapp") or {}
+    if not g.get("id") or not g.get("secret"):
+        raise ValueError("Save your Google app's Client ID and Client secret first.")
+    st = _sec.token_urlsafe(24)
+    with _lock:
+        s = _state()
+        s["gpending"] = {"state": st, "redirect": redirect, "time": time.time()}
+        _save(s)
+    return "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode({
+        "client_id": g["id"], "redirect_uri": redirect, "response_type": "code", "scope": GSCOPE,
+        "access_type": "offline", "prompt": "consent", "include_granted_scopes": "true", "state": st})
+
+
+def google_finish(code, state):
+    import urllib.parse
+    from datetime import datetime, timedelta, timezone
+    s = _state()
+    pend, g = s.get("gpending") or {}, s.get("gapp") or {}
+    if not state or state != pend.get("state") or time.time() - pend.get("time", 0) > 1800:
+        raise ValueError("That sign-in is old or didn't start here. Start it again from Settings → Backups.")
+    body = urllib.parse.urlencode({"code": code, "client_id": g.get("id", ""), "client_secret": g.get("secret", ""),
+                                   "redirect_uri": pend["redirect"], "grant_type": "authorization_code"}).encode()
+    try:
+        with urllib.request.urlopen(urllib.request.Request("https://oauth2.googleapis.com/token", data=body), timeout=30) as r:
+            t = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read()).get("error_description") or ""
+        except Exception:
+            err = ""
+        raise ValueError(f"Google didn't accept the sign-in ({err or e.code}). Check the Client secret and try again.")
+    except Exception as e:
+        raise ValueError(f"Couldn't reach Google: {e}")
+    if not t.get("refresh_token"):
+        raise ValueError("Google gave no lasting sign-in. Remove Bahi's access at myaccount.google.com/permissions and sign in again.")
+    exp = datetime.now(timezone.utc) + timedelta(seconds=int(t.get("expires_in") or 3600) - 60)
+    tok = {"access_token": t["access_token"], "token_type": t.get("token_type") or "Bearer", "refresh_token": t["refresh_token"],
+           "expiry": exp.isoformat().replace("+00:00", "Z")}
+    with _lock:
+        s = _state()
+        s.pop("gpending", None)
+        _save(s)
+    return connect("drive", json.dumps(tok), client=(g["id"], g["secret"]), keep_folder=bool(_state().get("folder")))

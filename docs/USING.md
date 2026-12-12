@@ -532,6 +532,17 @@ From then on, every new backup file Tally makes (for example `TSDBK1800_100000.0
 
 If a copy to Google Drive or OneDrive fails because the server had no internet at that moment, Bahi tries again by itself every 30 minutes for 6 hours, and Settings says so in plain words. If the sign-in has expired, Settings tells you to connect again from Bahi Sync on the Tally PC (**Tools → Back up to Google Drive**). **Copy now** (Settings → Backups) copies the latest Bahi backup and Tally's backups straight away.
 
+**Use your own Google app** (Settings → Backups, under the Google Drive part). Signing in to Google Drive from Bahi Sync goes through rclone's shared Google app, and Google sometimes refuses it with "This app has reached its sign-in rate limit". With your own free Google app you sign in from Bahi's Settings, in any browser, without the Tally PC:
+
+1. At [console.cloud.google.com](https://console.cloud.google.com/projectcreate), with the Google account whose Drive you want, create a project named Bahi.
+2. Enable the **Google Drive API** (search for it in the top bar).
+3. **Google Auth Platform → Get started:** app name Bahi, your email, Audience **External**, then Create.
+4. **Audience → Publish app.** While the app says "Testing", Google ends the sign-in after 7 days.
+5. **Clients → Create client → Web application**, and under Authorized redirect URIs add the address Settings shows (`https://your-bahi-address/api/cloud/google/callback`). Copy the Client ID and Client secret.
+6. Paste both in Settings, **Save**, then **Sign in with Google**. Google says it hasn't verified the app: it's yours, so press Advanced, Go to Bahi, Continue.
+
+Do this from Bahi's https:// address: Google only sends you back to an https address. The backups stay in the same Drive folder, and the ones already there still show. Signing in again later from Bahi Sync switches back to rclone's shared app.
+
 To restore: put the file(s) in a folder on the Tally PC, then in TallyPrime **Alt+Y** → **Backup & Restore** → **Restore**, with that folder as the backup path. Choose a restore destination that isn't your working data folder, so nothing current is overwritten, and check the restored company before using it.
 
 Bahi Sync only reads that folder. It never writes, renames or deletes anything in it, and never touches Tally's company data.

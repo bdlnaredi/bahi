@@ -1395,3 +1395,9 @@ a.drow:hover { background: var(--sheet); }
 .pdheads { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 14px; }
 .pdheads label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .pdheads input { border: 1px solid var(--lk-line); border-radius: 8px; padding: 8px 10px; font-weight: 400; background: var(--paper); }
+/* own Google app for Drive backups */
+.gapp { padding: 4px 14px 14px; border-top: 1px solid var(--lk-line); }
+.gapp summary { cursor: pointer; padding: 10px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.gsteps { margin: 6px 0 10px; padding-left: 20px; font-size: 14px; line-height: 1.5; }
+.gsteps li { margin-bottom: 6px; }
+.gsteps code { font-size: 12.5px; overflow-wrap: anywhere; }

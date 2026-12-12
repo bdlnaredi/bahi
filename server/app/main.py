@@ -20,7 +20,7 @@ import time
 import traceback
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 sys.path.insert(0, os.path.dirname(__file__))
 import store  # noqa: E402
@@ -65,7 +65,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.14"
+APP_VERSION = "5.0.15"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -1271,6 +1271,34 @@ document.getElementById("a").addEventListener("change", function () {{
                     links.set_enabled(bool(data["on"]))
             return self.send_json(links.listing())
 
+        if path == "/api/cloud/google":         # the owner's own Google app (Client ID and secret)
+            if method == "POST":
+                d = json.loads(self.body(4096) or b"{}")
+                try:
+                    return self.send_json(cloud.save_google_app(str(d.get("client_id") or ""), str(d.get("client_secret") or "")))
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+            return self.send_json(cloud.google_app())
+        if path in ("/api/cloud/google/start", "/api/cloud/google/callback"):
+            proto = (self.headers.get("X-Forwarded-Proto") or "http").split(",")[0].strip()
+            host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(",")[0].strip()
+            back = "/#/settings/backups"
+            try:
+                if path.endswith("/start"):
+                    to = cloud.google_start(f"{proto}://{host}/api/cloud/google/callback")
+                else:
+                    if q.get("error"):
+                        raise ValueError("Google sign-in was cancelled." if q.get("error") == "access_denied" else f"Google said: {q.get('error')}")
+                    cloud.google_finish(unquote(q.get("code", "")), q.get("state", ""))
+                    to = back + "?gdrive=ok"
+            except (ValueError, RuntimeError) as e:
+                to = back + "?gdrive=" + quote(str(e)[:300])
+            self.send_response(302)
+            self.send_header("Location", to)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if path == "/api/cloud":                # copies of the backups in Google Drive / OneDrive
             if method == "POST":
                 data = json.loads(self.body(65536) or b"{}")

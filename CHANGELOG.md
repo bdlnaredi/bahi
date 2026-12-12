@@ -2,6 +2,10 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.15 (12 December 2026)
+
+- **Google Drive backups with your own Google app:** when Google refuses rclone's shared app ("This app has reached its sign-in rate limit"), set up your own free Google app once (Settings → Backups → Use your own Google app, with step-by-step help) and sign in to Google Drive from Bahi's Settings in any browser, without the Tally PC. Backups stay in the same Drive folder.
+
 ## 5.0.14 (12 December 2026)
 
 - **Backups to Google Drive / OneDrive:** a copy that fails because the server had no internet at that moment is now tried again every 30 minutes for 6 hours instead of waiting for the next night. The error says plainly whether the server was offline or the sign-in has expired (rclone's own message blamed the token in both cases). **Copy now** also copies Tally's backups.

@@ -3176,6 +3176,39 @@ async function cloudSection() {
           <textarea name="text" rows="3" placeholder='{"access_token":"...","refresh_token":"..."}'></textarea></label>
         <label>Service<select name="kind"><option value="drive">Google Drive</option><option value="onedrive">OneDrive</option></select></label>
         <button class="btn primary" type="submit">Connect</button><div class="msg" id="cbmsg" role="status"></div></form>`;
+  // your own Google app: sign in from here instead of through rclone's shared app (which Google sometimes rate-limits)
+  const g = c.gapp || {}, redir = location.origin + "/api/cloud/google/callback";
+  el.insertAdjacentHTML("beforeend", `<details class="gapp" ${g.client_id && !c.own_app ? "open" : ""}><summary><b>Use your own Google app</b> ${c.own_app ? '<span class="gtag ok">in use</span>' : '<span class="hint">if Google says "sign-in rate limit"</span>'}</summary>
+    <p class="hint">Google Drive sign-in normally goes through rclone's shared app, which Google sometimes limits ("This app has reached its sign-in rate limit"). With your own free Google app you sign in right here, from any browser. One-time setup, about 10 minutes:</p>
+    <ol class="gsteps">
+      <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a>, sign in with the Google account whose Drive you want, and create a project named <b>Bahi</b>.</li>
+      <li>Search the top bar for <b>Google Drive API</b>, open it and press <b>Enable</b>.</li>
+      <li>Open <b>Google Auth Platform</b> (search "OAuth consent") and press <b>Get started</b>: app name <b>Bahi</b>, your email as support email, Audience <b>External</b>, your email as contact, agree, <b>Create</b>.</li>
+      <li>In <b>Audience</b>, press <b>Publish app</b> and confirm. (While it says "Testing", Google ends the sign-in after 7 days.)</li>
+      <li>In <b>Clients</b>, press <b>Create client</b>, type <b>Web application</b>, and under <b>Authorized redirect URIs</b> add this address exactly:
+        <div class="bplink"><code>${h(redir)}</code><button class="chip" type="button" data-copy="${h(redir)}">Copy</button></div>
+        Press <b>Create</b>. Copy the <b>Client ID</b> and <b>Client secret</b> it shows.</li>
+      <li>Paste them below, <b>Save</b>, then <b>Sign in with Google</b>. Google warns "Google hasn't verified this app": it's your own app, so press <b>Advanced</b>, <b>Go to Bahi</b>, then <b>Continue</b>.</li>
+    </ol>
+    ${location.protocol !== "https:" ? '<p class="hint od">Open Bahi at its https:// address (your domain) to do this: Google only sends you back to an https address.</p>' : ""}
+    <form class="form" id="gappf">
+      <label>Client ID<input name="client_id" value="${h(g.client_id || "")}" placeholder="....apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label>
+      <label>Client secret<input name="client_secret" type="password" placeholder="${g.has_secret ? "Saved. Paste a new one to change it" : "GOCSPX-..."}" autocomplete="off"></label>
+      <div class="actions" style="padding:0"><button class="btn" type="submit">Save</button>
+        ${g.client_id && g.has_secret ? '<a class="btn primary" href="/api/cloud/google/start">Sign in with Google</a>' : ""}</div>
+      <div class="msg" id="gappmsg" role="status"></div></form>
+    <p class="hint">Bahi asks for access to your Google Drive to keep its backups in the <b>${h(c.folder || "Bahi Backups")}</b> folder, as before; backups already there stay and still show here.</p></details>`);
+  el.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(b.dataset.copy); toast("Copied."); });
+  $("#gappf").onsubmit = async (e) => {
+    e.preventDefault(); $("#gappmsg").textContent = "Saving";
+    try {
+      const r = await fetch("/api/cloud/google", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_id: e.target.client_id.value, client_secret: e.target.client_secret.value }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Couldn't save.");
+      toast("Saved. Now sign in with Google."); cloudSection().catch(fail);
+    } catch (err) { $("#gappmsg").textContent = err.message; }
+  };
+  const gq = new URLSearchParams(location.hash.split("?")[1] || "").get("gdrive");
+  if (gq) { history.replaceState(null, "", "#/settings/backups"); if (gq === "ok") toast("Google Drive connected with your own app."); else alert(gq); }
   const again = () => cloudSection().catch(fail);
   if ($("#cbf")) $("#cbf").onsubmit = async (e) => {
     e.preventDefault(); $("#cbmsg").textContent = "Connecting";
