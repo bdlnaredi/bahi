@@ -2,6 +2,10 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.21 (13 December 2026)
+
+- **Voucher number on receipts, payments, contra and journal entries made in the app:** the form shows the number the voucher will get in Tally (the latest one plus one), which you can change, and it goes into Tally with that number. Numbers already used in Tally this year, or held by entries still waiting for the sync, are skipped, and a number Tally already has is refused. Sales invoices get the same care, so two invoices waiting for the sync no longer get the same number. The number also shows in Entries from phone.
+
 ## 5.0.20 (12 December 2026)
 
 - **Use your own Google app:** the steps now say to name the app after your business (as on your home page) and that Google's verification isn't needed for your own use.

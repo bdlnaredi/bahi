@@ -4141,10 +4141,10 @@ async function vEntries() {
         : e.kind === "sjournal" ? [["Out", x.out], ["In", x["in"]]].filter(([, r]) => r.length).map(([l, r]) => `${l}: ` + r.map((i) => `${h(i.item)} ${nfq.format(i.qty)} ${h(i.unit)}${i.godown !== "Main Location" ? ` (${h(i.godown)})` : ""}`).join(", ")).join("<br>")
         : e.kind === "party" ? [h(x.group), x.state ? h(x.state) : "", x.gstin ? `GSTIN ${h(x.gstin)}` : "", x.mobile ? h(x.mobile) : "", x.credit_days ? `${x.credit_days} days credit` : ""].filter(Boolean).join(", ")
         : e.kind === "order" || e.kind === "porder" ? x.items.map((i) => `${h(i.item)}: ${nfq.format(i.qty)} ${h(i.unit)} at ₹${nf2.format(i.rate)}`).join("<br>")
-        : e.kind === "journal" ? x.lines.map((l) => `${l.side === "dr" ? "Dr" : "Cr"} ${h(l.ledger)} ₹${nf2.format(l.amount)}`).join("<br>")
-        : e.kind === "contra" ? `From ${h(x.account)} to ${h(x.to)}`
+        : e.kind === "journal" ? (x.number ? `No. ${h(x.number)}<br>` : "") + x.lines.map((l) => `${l.side === "dr" ? "Dr" : "Cr"} ${h(l.ledger)} ₹${nf2.format(l.amount)}`).join("<br>")
+        : e.kind === "contra" ? `${x.number ? `No. ${h(x.number)}. ` : ""}From ${h(x.account)} to ${h(x.to)}`
         : e.kind === "stockitem" ? [`Group ${h(x.group)}, unit ${h(x.unit)}`, x.hsn ? `HSN ${h(x.hsn)}` : "", x.gst !== null && x.gst !== undefined ? `GST ${x.gst}%` : "", x.alias ? `alias ${h(x.alias)}` : "", x.barcode ? `barcode ${h(x.barcode)}` : ""].filter(Boolean).join(", ")
-        : `${e.kind === "receipt" ? "Into" : "From"} ${h(x.account)}${x.bills.length ? `, against ${x.bills.map((b) => h(b.ref)).join(", ")}` : ""}`;
+        : `${x.number ? `No. ${h(x.number)}. ` : ""}${e.kind === "receipt" ? "Into" : "From"} ${h(x.account)}${x.bills.length ? `, against ${x.bills.map((b) => h(b.ref)).join(", ")}` : ""}`;
       const btn = [];
       if (S.me.owner && e.status === "approval") btn.push(`<button class="btn primary" data-act="approve" data-id="${e.id}">Approve</button><button class="btn" data-act="reject" data-id="${e.id}">Reject</button>`);
       if (e.status === "failed" && (S.me.owner || e.by === me)) btn.push(`<button class="btn" data-act="retry" data-id="${e.id}">Try again</button>`);
@@ -4258,6 +4258,8 @@ async function vNewEntry(kind) {
   const order = kind === "order" || kind === "porder", po = kind === "porder", rec = kind === "receipt", jv = kind === "journal", contra = kind === "contra";
   const inv = INVK.includes(kind), sale = SALESIDE.includes(kind), sj = kind === "sjournal";
   const ret = kind === "credit" || kind === "debit", note = kind === "dnote" || kind === "rnote";
+  const numbered = ["receipt", "payment", "contra", "journal"].includes(kind) && !!f.next_number;
+  const numLabel = { receipt: "Receipt", payment: "Payment", contra: "Contra", journal: "Journal" }[kind];
   const what = { sales: "Invoice", purchase: "Invoice", credit: "Credit note", debit: "Debit note", dnote: "Delivery note", rnote: "Receipt note" }[kind] || "";
   const list = (id, arr) => `<datalist id="${id}">${arr.map((x) => `<option value="${h(x)}">`).join("")}</datalist>`;
   const sel = (name, arr) => `<select name="${name}">${arr.map((x) => `<option>${h(x)}</option>`).join("")}</select>`;
@@ -4265,6 +4267,7 @@ async function vNewEntry(kind) {
     <section class="page"><form class="form" id="ef" style="padding-top:14px" autocomplete="off">
       <label>Voucher type${sel("vtype", f.vtypes)}${f.vtypes.length > 1 ? `<span class="hint">${f.vtypes.length} ${h(ENTRY[kind][0].toLowerCase())} types in Tally</span>` : ""}</label>
       <label>Date<input type="date" name="date" value="${f.today}" required></label>
+      ${numbered ? `<label>${numLabel} no.<input name="number" maxlength="40" value="${h(f.next_number[f.vtypes[0]] || "")}" placeholder="Leave empty and Tally numbers it"><span class="hint">The next number after the last one in Tally. Change it if you need to.</span></label>` : ""}
       ${inv ? `<label>${sale ? "Customer" : "Supplier"}<input name="party" list="plist" required placeholder="Start typing a name">${list("plist", f.parties)}</label>
         ${kind === "sales" || kind === "dnote" ? '<div id="cwarn"></div>' : ""}
         ${sale ? `<label>${what} no.<input name="number" value="${h(f.next_number[f.vtypes[0]] || "")}" placeholder="Leave empty and Tally numbers it"></label>`
@@ -4551,9 +4554,11 @@ async function vNewEntry(kind) {
       $("#bills")._bills = b.bills;
     };
   }
+  if (numbered && form.vtype) form.vtype.addEventListener("change", () => { form.number.value = f.next_number[form.vtype.value] || ""; });
   form.onsubmit = async (e) => {
     e.preventDefault();
     const body = { kind, date: form.date.value, party: form.party ? form.party.value : "", narration: form.narration.value, vtype: form.vtype ? form.vtype.value : undefined };
+    if (numbered) body.number = form.number.value.trim();
     if (inv) {
       body.number = form.number.value; body.igst = form.igst.checked; body.round = form.round ? form.round.checked : false;
       body.ledger = form.ledger ? form.ledger.value : "";

@@ -53,10 +53,60 @@ def _row(r):
     return d
 
 
+# ---------------------------------------------------------------- voucher numbers
+NUMBERED = ("receipt", "payment", "contra", "journal")      # accounting entries that get a voucher number box
+
+
+def next_numbers(cid, vtypes):
+    """The next voucher number for each voucher type: the latest voucher's number in Tally plus one, like Tally's own
+    numbering, skipping numbers already used this financial year in Tally or held by entries made in Bahi that haven't
+    reached Tally yet (so two entries waiting for the sync don't get the same number). Empty when Tally's numbers have
+    no digits."""
+    co = next((c["name"] for c in store.companies() if c["id"] == cid), "")
+    waiting = {}
+    with conn() as c:
+        for r in c.execute("""SELECT data FROM entry WHERE company=? AND status IN ('approval','queued','sending','done')
+                              AND created>?""", (co, time.time() - 45 * 86400)):
+            d = json.loads(r["data"])
+            if d.get("number") and d.get("vtype") in vtypes:
+                waiting.setdefault(d["vtype"], set()).add(str(d["number"]))
+    out = {}
+    with store.conn() as c:
+        for vt in vtypes:
+            r = c.execute("SELECT number, date FROM voucher WHERE company_id=? AND vtype=? AND number<>'' ORDER BY date DESC, id DESC LIMIT 1",
+                          (cid, vt)).fetchone()
+            nxt = invoice._next_number(r["number"]) if r else ""
+            if not nxt:
+                out[vt] = ""
+                continue
+            y = int(r["date"][:4]) if int(r["date"][5:7]) >= 4 else int(r["date"][:4]) - 1
+            used = {x["number"] for x in c.execute("SELECT number FROM voucher WHERE company_id=? AND vtype=? AND date>=?",
+                                                   (cid, vt, f"{y}-04-01"))} | waiting.get(vt, set())
+            for _ in range(1000):
+                if nxt not in used:
+                    break
+                nxt = invoice._next_number(nxt)
+            out[vt] = nxt
+    return out
+
+
+def _check_number(cid, vtype, number, day):
+    """A number Tally already has for this voucher type in the same financial year is refused."""
+    y = int(day[:4]) if int(day[5:7]) >= 4 else int(day[:4]) - 1
+    with store.conn() as c:
+        r = c.execute("SELECT date FROM voucher WHERE company_id=? AND vtype=? AND number=? AND date BETWEEN ? AND ? LIMIT 1",
+                      (cid, vtype, number, f"{y}-04-01", f"{y + 1}-03-31")).fetchone()
+    if r:
+        raise ValueError(f"{vtype} no. {number} is already in Tally (dated {r['date'][8:]}-{r['date'][5:7]}-{r['date'][:4]}). "
+                         "Use another number, or leave it empty and Tally numbers it.")
+
+
 # ---------------------------------------------------------------- form data
 def form(cid, kind):
     if kind in invoice.INV:
         f = invoice.form(cid, kind)
+        if any(f["next_number"].values()):
+            f["next_number"] = next_numbers(cid, f["vtypes"])
         if kind in ("sales", "dnote"):
             import gstr
             st = gstr.einv_settings(cid)
@@ -107,6 +157,8 @@ def form(cid, kind):
                 f"""SELECT name FROM ledger WHERE company_id=? AND NOT (chain LIKE '%|Cash-in-Hand|%' OR chain LIKE '%|Bank Accounts|%'
                     OR chain LIKE '%|Bank OD A/c|%') ORDER BY chain LIKE ? DESC, name""", (cid, f"%|{first}|%"))]
         out = {"kind": kind, "vtypes": vtypes, "accounts": cash_bank, "parties": parties, "today": date.today().isoformat()}
+        if kind in NUMBERED:
+            out["next_number"] = next_numbers(cid, vtypes)
         if kind == "journal":
             out["ledgers"] = [r["name"] for r in c.execute("SELECT name FROM ledger WHERE company_id=? ORDER BY name", (cid,))]
         if kind in ("order", "porder"):
@@ -232,6 +284,9 @@ def clean(cid, kind, d):
     if vtype not in f["vtypes"]:
         raise ValueError("Pick a voucher type.")
     narration = str(d.get("narration") or "").strip()[:500]
+    number = str(d.get("number") or "").strip()[:40] if kind in NUMBERED else ""
+    if number:
+        _check_number(cid, vtype, number, day)
     if kind in invoice.INV:
         out = invoice.clean(cid, kind, d, f, _num, lambda p: party_bills(cid, p)["bills"])
         out.update({"date": day, "vtype": vtype, "narration": narration})
@@ -255,7 +310,7 @@ def clean(cid, kind, d):
         if abs(dr - cr) > 0.005:
             raise ValueError(f"Dr ({dr:.2f}) and Cr ({cr:.2f}) must be equal.")
         return {"date": day, "vtype": vtype, "party": next(x["ledger"] for x in lines if x["side"] == "dr"),
-                "narration": narration, "lines": lines, "amount": dr}
+                "narration": narration, "lines": lines, "amount": dr, "number": number}
     if kind == "sjournal":
         known = {i["name"]: i for i in f["items"]}
         sides = {}
@@ -291,7 +346,7 @@ def clean(cid, kind, d):
         if src == dst:
             raise ValueError("Pick two different accounts.")
         return {"date": day, "vtype": vtype, "party": dst, "account": src, "to": dst, "narration": narration,
-                "amount": _num(d.get("amount"), "amount"), "bills": []}
+                "amount": _num(d.get("amount"), "amount"), "bills": [], "number": number}
     party = str(d.get("party") or "")
     if party not in f["parties"]:
         raise ValueError("Pick a party from the list.")
@@ -330,7 +385,7 @@ def clean(cid, kind, d):
                 bills.append({"ref": b["ref"], "amount": _num(b.get("amount"), f"amount against {b['ref']}")})
             if sum(b["amount"] for b in bills) > amount + 0.005:
                 raise ValueError("The bills add up to more than the amount.")
-        out.update(account=acc, amount=amount, bills=bills)
+        out.update(account=acc, amount=amount, bills=bills, number=number)
     return out
 
 
@@ -526,6 +581,8 @@ def build_xml(e):
             f'<DATE>{_d(d["date"])}</DATE><EFFECTIVEDATE>{_d(d["date"])}</EFFECTIVEDATE><VOUCHERTYPENAME>{vt}</VOUCHERTYPENAME>'
             + ("" if sj else f'<PARTYLEDGERNAME>{escape(d["party"])}</PARTYLEDGERNAME><PARTYNAME>{escape(d["party"])}</PARTYNAME>')
             + f'<NARRATION>{nar}</NARRATION>')
+    if e["kind"] in NUMBERED and d.get("number"):
+        head += f'<VOUCHERNUMBER>{escape(d["number"])}</VOUCHERNUMBER>'
     body = ""
     if e["kind"] in invoice.INV:
         h_, body = invoice.body_xml(e)
