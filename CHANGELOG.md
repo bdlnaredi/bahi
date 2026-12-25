@@ -2,6 +2,14 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.22 (25 December 2026)
+
+- **Barcode and price labels** (Items → Barcode labels): pick items and how many labels each, and print the item name, MRP (struck through when you sell for less), your price, "You save ₹…", the barcode and its number, and optionally the unit and a packed-on date. Label printer rolls (50 × 25, 38 × 25, 50 × 30 mm, or two across) or A4 sheets of 65, 24 or 14 labels, starting after the labels already used. MRPs you type are remembered; prices start at the last selling rate in Tally. Items without a barcode can be given one (a 12-digit shop code starting with 2) that scanning in Bahi then finds.
+- **Supplier schemes** (Purchase → Supplier schemes): add a supplier's target (quantity or purchase value, one or more levels, reward per unit, as a % or a fixed amount) and Bahi counts the purchases in Tally, returns taken off: bought so far, reward earned, what's left for the next level and how much a day, where you'd end up at this pace, and every purchase counted. Mark the reward claimed and received. Home reminds you when a scheme ends within 15 days short of its next level.
+- **Licenses and renewals** (Settings → Licenses and renewals): GST, FSSAI, shop and trade licenses, weights and measures stamping, fire NOC, digital signature, vehicle insurance, fitness and PUC and more, each with its expiry date, a reminder before it, the renewal fee, and photos or PDFs of the document. **Renewed** moves it to the next expiry and keeps the history. Reminders on Home, and on Telegram when it's set up.
+- **Backups now hold more:** CRM (follow-ups, enquiries, WhatsApp inbox), festival greetings, customers' email addresses, party interest settings, logo, signature and PDF settings, the business web page, and the new schemes, renewals (with documents) and label MRPs. Restoring a backup no longer fails with "activity.log inside that backup is damaged".
+- Barcodes made only of digits print narrower, so an odd-length code such as a 13-digit maker's barcode fits small labels.
+
 ## 5.0.21 (13 December 2026)
 
 - **Voucher number on receipts, payments, contra and journal entries made in the app:** the form shows the number the voucher will get in Tally (the latest one plus one), which you can change, and it goes into Tally with that number. Numbers already used in Tally this year, or held by entries still waiting for the sync, are skipped, and a number Tally already has is refused. Sales invoices get the same care, so two invoices waiting for the sync no longer get the same number. The number also shows in Entries from phone.

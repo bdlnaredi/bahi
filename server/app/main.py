@@ -47,6 +47,9 @@ import emailer
 import greetings
 import bizpage
 import desk
+import labels
+import renewals
+import schemes
 import interest
 import gstr1
 import gstr3b
@@ -65,7 +68,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.21"
+APP_VERSION = "5.0.22"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -365,7 +368,8 @@ class Handler(BaseHTTPRequestHandler):
                 "reorder": "stock", "profit": "accounts", "cashflow": "accounts", "lostcust": "dues", "statements": "dues",
                 "target": "sales", "pricelist": "stock", "pricelist_pdf": "stock", "yearend": "accounts",
                 "crm_timeline": "crm", "crm_tasks": "crm", "crm_leads": "crm", "crm_lead": "crm", "crm_counts": "crm", "greetings": "crm",
-                "einvoice": "accounts", "gstr_one": "accounts", "gstr_three": "accounts", "tds": "accounts", "cheques": "accounts", "stockcounts": "stock", "stockcount": "stock"}
+                "einvoice": "accounts", "gstr_one": "accounts", "gstr_three": "accounts", "tds": "accounts", "cheques": "accounts", "stockcounts": "stock", "stockcount": "stock",
+                "labels": "stock", "schemes": "accounts"}
         if what == "export":
             w = q.get("what", "")
             what = {"outstanding": "outstanding", "stock": "stock", "daily": "daily", "vouchers": "vouchers",
@@ -1178,6 +1182,40 @@ document.getElementById("a").addEventListener("change", function () {{
             except RuntimeError as e:
                 emailer._log(to, "Test email from Bahi", False, str(e))
                 return self.send_json({"error": str(e)}, 400)
+        mp = re.match(r"^/api/renewals(?:/([0-9a-f]{10}))?(?:/(renew|file|remove)(?:/([0-9a-f]{12}))?)?$", path)
+        if mp:                                  # licenses and renewals (owner only, for the whole business)
+            rid, act, fid = mp.groups()
+            try:
+                if act == "file" and fid and method == "GET":
+                    raw, ctype, fname = renewals.get_file(rid, fid)
+                    if raw is None:
+                        return self.send_json({"error": "not found"}, 404)
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Content-Disposition", "inline; filename=\"" + (re.sub(r"[^A-Za-z0-9 _.-]+", "", fname).strip() or "document")
+                                     + renewals.TYPES.get(ctype, "") + "\"")
+                    self.send_header("Cache-Control", "private, max-age=600")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+                if method == "POST":
+                    if act == "file" and fid:
+                        self.body(1024)
+                        return self.send_json(renewals.remove_file(rid, fid))
+                    if act == "file":
+                        raw = self.body(renewals.MAX_FILE + 1)
+                        return self.send_json(renewals.add_file(rid, raw, self.headers.get("Content-Type", ""), unquote(q.get("name", ""))))
+                    data = json.loads(self.body(16 * 1024) or b"{}")
+                    if act == "renew":
+                        return self.send_json(renewals.renew(rid, data))
+                    if act == "remove":
+                        renewals.remove(rid)
+                        return self.send_json({"ok": True})
+                    return self.send_json(renewals.save(data, rid or ""))
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 400)
+            return self.send_json(renewals.listing())
         if path == "/api/bizpage":                     # the public business page's details
             if method == "POST":
                 try:
@@ -1529,6 +1567,74 @@ document.getElementById("a").addEventListener("change", function () {{
                 except ValueError as e:
                     return self.send_json({"error": str(e)}, 400)
             return self.send_json({"codes": barcodes.codes(co["name"])})
+
+        mp = re.match(r"^/api/c/(\d+)/labels(_pdf)?$", path)
+        if mp:                                  # barcode and price labels (MRPs and settings kept by Bahi)
+            cid = int(mp.group(1))
+            co = next((c for c in store.companies() if c["id"] == cid), None)
+            if not co:
+                return self.send_json({"error": "not found"}, 404)
+            if not self.allowed(cid, "labels", q, None):
+                return self.send_json({"error": "Only users who can see stock can print labels."}, 403)
+            if mp.group(2):
+                d = labels.job(q.get("job", ""), cid)
+                if not d:
+                    return self.send_json({"error": "That print has expired. Press Print labels again."}, 404)
+                return self.send_pdf(pdf.labels_pdf(d), f"Labels {co['name']}")
+            if method == "POST":
+                data = json.loads(self.body(256 * 1024) or b"{}")
+                try:
+                    act = data.get("action")
+                    if act == "mrp":
+                        if str(data.get("item", "")) not in store.stock_names(cid):
+                            return self.send_json({"error": "No such stock item in Tally."}, 400)
+                        labels.set_mrp(co["name"], str(data["item"]), data.get("mrp"))
+                        return self.send_json({"ok": True})
+                    if act == "codes":
+                        names = set(store.stock_names(cid))
+                        made = labels.new_codes(co["name"], [n for n in (data.get("items") or []) if n in names][:500])
+                        return self.send_json({"made": made})
+                    if act == "print":
+                        tok = labels.make_job(cid, co["name"], data)
+                        return self.send_json({"url": f"/api/c/{cid}/labels_pdf?job={tok}"})
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+                return self.send_json({"error": "unknown action"}, 400)
+            return self.send_json(labels.items(cid, co["name"]))
+
+        mp = re.match(r"^/api/c/(\d+)/schemes(?:/([0-9a-f]{10}))?$", path)
+        if mp:                                  # supplier schemes: targets and rewards, worked out from purchases in Tally
+            cid, sid = int(mp.group(1)), mp.group(2)
+            co = next((c for c in store.companies() if c["id"] == cid), None)
+            if not co:
+                return self.send_json({"error": "not found"}, 404)
+            if not self.allowed(cid, "schemes", q, None):
+                return self.send_json({"error": "not allowed"}, 403)
+            if method == "POST":
+                if not self.user["owner"]:
+                    return self.send_json({"error": "Only the owner can change schemes."}, 403)
+                data = json.loads(self.body(64 * 1024) or b"{}")
+                try:
+                    if sid and data.get("remove"):
+                        schemes.remove(co["name"], sid)
+                        return self.send_json({"ok": True})
+                    return self.send_json(schemes.progress(cid, schemes.save(co["name"], data, sid or "")))
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
+            if sid:
+                s_ = next((x for x in schemes.all_for(co["name"]) if x["id"] == sid), None)
+                if not s_:
+                    return self.send_json({"error": "That scheme isn't here any more."}, 404)
+                return self.send_json(schemes.progress(cid, s_, bills=True))
+            if q.get("form"):
+                with store.conn() as c:
+                    sup = [r["name"] for r in c.execute("""SELECT name FROM ledger WHERE company_id=? AND chain LIKE '%|Sundry Creditors|%'
+                                                           ORDER BY name COLLATE NOCASE""", (cid,))]
+                    grp = [r["parent"] for r in c.execute("SELECT DISTINCT parent FROM stock WHERE company_id=? AND parent<>'' ORDER BY parent", (cid,))]
+                return self.send_json({"suppliers": sup, "items": sorted(store.stock_names(cid), key=str.lower), "groups": grp})
+            if q.get("nudges"):
+                return self.send_json({"nudges": schemes.nudges(cid, co["name"])})
+            return self.send_json(schemes.overview(cid, co["name"]))
 
         mp = re.match(r"^/api/c/(\d+)/party_interest$", path)
         if mp and method == "POST":
@@ -1973,6 +2079,7 @@ def main():
     os.makedirs(STAGING, exist_ok=True)
     store.init()
     notify.start()
+    renewals.start()
     telebot.start()
     backup.start()
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)

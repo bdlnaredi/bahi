@@ -642,6 +642,14 @@ function homeDraw(d, early) {
     const el = $("#stmthome");
     if (el && r.unseen) el.insertAdjacentHTML("afterbegin", `<a class="newver remind tcwarn" href="#/changes"><span class="nv-i">⚠️</span><span><b>${r.unseen} voucher${r.unseen === 1 ? "" : "s"} changed in Tally</b> since you last looked: edited, cancelled or deleted</span><span class="chev"></span></a>`);
   }).catch(() => {});
+  if (S.me.owner) api("/api/renewals").then((r) => {
+    const el = $("#stmthome");
+    if (el && (r.due || r.expired)) el.insertAdjacentHTML("beforeend", `<a class="newver remind${r.expired ? " tcwarn" : ""}" href="#/renewals"><span class="nv-i">🗓️</span><span><b>${r.expired ? `${r.expired} license${r.expired === 1 ? "" : "s"} or renewal${r.expired === 1 ? "" : "s"} expired` : `${r.due} renewal${r.due === 1 ? "" : "s"} due soon`}</b>${r.expired && r.due ? `, ${r.due} more due soon` : ""}: ${h(r.items.filter((x) => x.state === "expired" || x.state === "due").slice(0, 2).map((x) => x.name).join(", "))}</span><span class="chev"></span></a>`);
+  }).catch(() => {});
+  if (can("accounts")) api(cpath("schemes", { nudges: 1 })).then((r) => {
+    const el = $("#stmthome");
+    if (el) r.nudges.forEach((n) => el.insertAdjacentHTML("beforeend", `<a class="newver remind" href="#/schemes/${n.id}"><span class="nv-i">🎯</span><span><b>${h(n.name)}</b>: ${n.measure === "value" ? rupees(n.need, false) : nfq3.format(n.need) + (n.unit ? " " + h(n.unit) : "")} more to buy in ${n.days_left} day${n.days_left === 1 ? "" : "s"}${n.next_reward ? ` for ${rupees(n.next_reward, false)}` : ""}</span><span class="chev"></span></a>`));
+  }).catch(() => {});
   if (can("dues")) api(cpath("reminders")).then((r) => {
     const el = $("#remhome");
     if (!el || !r.todo) return;
@@ -2540,10 +2548,11 @@ function reportCatalog() {
     ["so_sgroup", "sales", "By Stock Group", "#/so/sgroup", A], ["salesday", "sales", "Sales by Day", "#/sales", can("sales")], ["years", "sales", "This Year vs Last", "#/analysis/years", A],
     ["instock", "stock", "In Stock", "#/stockf/in", K], ["nostock", "stock", "Not in Stock", "#/stockf/zero", K], ["negstock", "stock", "Negative Stock", "#/stockf/neg", K],
     ["lowstock", "stock", "Low Stock", "#/stockf/low", K], ["sgroups", "stock", "Stock Groups", "#/stockf/grp", K], ["stocksum", "stock", "Stock Summary", "#/stockf/sum", K],
-    ["godowns", "stock", "Stock by Godown", "#/godowns", K], ["reorder", "stock", "Reorder List", "#/reorder", K], ["count", "stock", "Stock Count", "#/count", K], ["pricelist", "stock", "Price List", "#/pricelist", K],
+    ["godowns", "stock", "Stock by Godown", "#/godowns", K], ["reorder", "stock", "Reorder List", "#/reorder", K], ["count", "stock", "Stock Count", "#/count", K], ["pricelist", "stock", "Price List", "#/pricelist", K], ["labels", "stock", "Barcode and Price Labels", "#/labels", K],
     ["gstr1", "gst", "GSTR-1", "#/gstr1", A], ["gstr3b", "gst", "GSTR-3B", "#/gstr3b", A], ["einv", "gst", "e-Invoice and e-Way Bills", "#/einvoice", A],
     ["crm", "more", "CRM: Follow-ups and Enquiries", "#/crm/tasks", can("crm")], ["wainbox", "more", "WhatsApp Inbox", "#/crm/wa", can("wa_inbox")], ["greet", "more", "Festival Greetings", "#/crm/greet", can("crm")],
     ["followup", "more", "Follow-up List", "#/collect", D], ["statements", "more", "Month-end Statements", "#/statements", D], ["duedates", "more", "Due Dates", "#/duedates", D],
+    ["schemes", "more", "Supplier Schemes", "#/schemes", A], ["renewals", "more", "Licenses and Renewals", "#/renewals", S.me.owner],
     ["check", "more", "Sync Check", "#/check", S.me.owner], ["whatsnew", "more", "What's New", "#/whatsnew", true], ["settings", "more", "Settings", "#/settings", true],
   ].filter((r) => r[4] && (S.cid || r[1] === "more"));
 }
@@ -3690,6 +3699,7 @@ const SETTINGS = [
   ["Your data", [
     ["backups", "Backups", "M4 7h16v13H4z M4 7l2-4h12l2 4 M10 12h4"],
     ["companies", "Companies and old data", "M4 21V7l8-4 8 4v14 M9 21v-6h6v6"],
+    ["renewals", "Licenses and renewals", "M4 6h16v15H4z M4 10h16 M8 3v5 M16 3v5 M8 14h3 M8 17h6", "#/renewals"],
   ]],
 ];
 const settingsPart = () => (location.hash.split("/")[2] || "").split("?")[0] || undefined;
@@ -3719,8 +3729,8 @@ async function vSettingsMenu() {
   view.innerHTML = `<h1 class="title">Settings</h1>
     ${SETTINGS.map(([group, rows]) => {
       const vis = rows.filter(([k]) => k !== "android" || window.BahiAndroid);
-      return `<div class="setgroup">${h(group)}</div><section class="page setmenu">${vis.map(([k, name, icon]) =>
-        `<a class="row" href="#/settings/${k}"><span class="si"><svg viewBox="0 0 24 24"><path d="${icon}"/></svg></span><div class="main"><div class="name">${name}</div></div><span class="sv">${st[k] || ""}</span><span class="chev"></span></a>`).join("")}</section>`;
+      return `<div class="setgroup">${h(group)}</div><section class="page setmenu">${vis.map(([k, name, icon, href]) =>
+        `<a class="row" href="${href || "#/settings/" + k}"><span class="si"><svg viewBox="0 0 24 24"><path d="${icon}"/></svg></span><div class="main"><div class="name">${name}</div></div><span class="sv">${st[k] || ""}</span><span class="chev"></span></a>`).join("")}</section>`;
     }).join("")}`;
 }
 
@@ -5431,6 +5441,7 @@ const SICON = { dash: "M4 4h7v7H4z M13 4h7v4h-7z M13 10h7v10h-7z M4 13h7v7H4z", 
   collect: "M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M4 7l11-3v3 M15 13h5", parties: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5 M16 4.5a3.5 3.5 0 0 1 0 6.5 M18 14.8c1.8.7 3 2.5 3 5.2",
   items: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8", gst: "M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3", reports: "M5 20V10 M10 20V4 M15 20v-7 M20 20V8",
   crm: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M2.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5 M15 8h6 M15 12h6 M17 16h4", mine: "M6 3h12v18l-3-2-3 2-3-2-3 2z M9 9l2 2 4-4",
+  cal: "M4 6h16v15H4z M4 10h16 M8 3v5 M16 3v5 M8 14h3 M8 17h6",
   gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M19 12h2 M3 12h2 M12 3v2 M12 19v2 M17 7l1.4-1.4 M5.6 18.4L7 17 M17 17l1.4 1.4 M5.6 5.6L7 7",
   backup: "M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18z M12 11v5 M9.5 13.5L12 11l2.5 2.5" };
 const sideIcon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SICON[k] || SICON.dash}"/></svg>`;
@@ -5441,17 +5452,18 @@ function sideMenu() {
     { t: "Sales", ic: "sales", items: [["Sales", "#/reg/sales", vch], ["Credit Note", "#/reg/credit", vch], ["Receipt", "#/reg/receipt", vch], ["Receivables", "#/outs/receivable", can("dues")],
       ["Sales Order", "#/reg/order", vch], ["Delivery Note", "#/reg/dnote", vch], ["Quotations", "#/quotes", can("e_sales") || can("e_order")]] },
     { t: "Purchase", ic: "purchase", items: [["Purchase", "#/reg/purchase", vch], ["Debit Note", "#/reg/debit", vch], ["Payment", "#/reg/payment", vch], ["Payables", "#/outs/payable", can("dues")],
-      ["Purchase Order", "#/reg/porder", vch], ["Receipt Note", "#/reg/rnote", vch]] },
+      ["Purchase Order", "#/reg/porder", vch], ["Receipt Note", "#/reg/rnote", vch], ["Supplier schemes", "#/schemes", acc]] },
     { t: "Cash & Bank", ic: "bank", items: [["Cash and bank", "#/cashbook", acc], ["Bank reconciliation", "#/brs", acc], ["Cheques", "#/cheques", acc], ["Cash flow", "#/cashflow", acc]] },
     { t: "Collect Payments", href: "#/collect", ic: "collect", ok: can("dues") },
     { t: "Parties", href: "#/partylist", ic: "parties", ok: canLedgers() },
-    { t: "Items", ic: "items", items: [["Stock summary", "#/stock", stk], ["Godowns", "#/godowns", stk], ["Reorder", "#/reorder", stk], ["Stock count", "#/count", stk], ["Price list", "#/pricelist", stk]] },
+    { t: "Items", ic: "items", items: [["Stock summary", "#/stock", stk], ["Godowns", "#/godowns", stk], ["Reorder", "#/reorder", stk], ["Stock count", "#/count", stk], ["Price list", "#/pricelist", stk], ["Barcode labels", "#/labels", stk]] },
     { t: "GST", ic: "gst", items: [["GSTR-1", "#/gstr1", acc], ["GSTR-3B", "#/gstr3b", acc], ["e-Invoice and e-Way", "#/einvoice", acc], ["TDS", "#/tds", acc]] },
     { t: "Reports", ic: "reports", items: [["All reports", "#/reports", true], ["Analysis", "#/dash", acc], ["Day Book", "#/daybook", vch], ["Ledgers", "#/parties", canLedgers()],
       ["Balance Sheet", "#/bs", acc], ["Profit & Loss", "#/pl", acc], ["Trial Balance", "#/tb", acc], ["Sales overview", "#/so/month", acc]] },
     { t: "CRM", href: "#/crm", ic: "crm", ok: can("crm") || can("wa_inbox") },
     { t: "My Entries", ic: "mine", items: [["My Vouchers", "#/vouchers", vch, "mine"], ["Entries from phone", "#/entries", own || entryKinds().length > 0],
       ["Changed in Tally", "#/changes", own], ["Staff activity", "#/activity", own]] },
+    { t: "Licenses & renewals", href: "#/renewals", ic: "cal", ok: own },
     { t: "Configurations", href: "#/settings", ic: "gear", ok: own },
     { t: "Data Backup", href: "#/settings/backups", ic: "backup", ok: own },
   ];
@@ -5720,6 +5732,300 @@ function deskDraw(d) {
   el.querySelectorAll("[data-dd]").forEach((b) => b.onclick = () => { S.dday = b.dataset.dd; el.querySelectorAll("[data-dd]").forEach((x) => x.setAttribute("aria-selected", String(x === b))); $("#ddl").innerHTML = dayList(); });
 }
 
+/* ---------------------------------------------------------------- supplier schemes
+   Targets a supplier gives for buying from them in a period ("500 bags by 30 June, ₹10 a bag back"). Bahi counts
+   the purchases in Tally (returns taken off) and shows what is left to buy and the reward earned. */
+const PERLBL = { unit: "per unit", pct: "% of purchase", flat: "fixed amount" };
+const nfq3 = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 });
+function schemeGot(s, n) { return s.measure === "value" ? rupees(n, false) : `${nfq3.format(n)}${s.unit ? " " + h(s.unit) : ""}`; }
+function slabText(sl, s) {
+  return `${s.measure === "value" ? rupees(sl.target, false) : nfq3.format(sl.target) + (s.unit ? " " + h(s.unit) : "")} → ${sl.per === "pct" ? sl.reward + "% back" : sl.per === "unit" ? "₹" + nf2.format(sl.reward) + (s.unit ? " a " + h(s.unit) : " each") : "₹" + nf2.format(sl.reward)}`;
+}
+function schemeBar(s) {
+  const top = s.top || 1;
+  const marks = s.slabs.map((sl) => `<span class="smark${s.got >= sl.target ? " hit" : ""}" style="left:${Math.min(100, sl.target / top * 100).toFixed(1)}%" title="${slabText(sl, s).replace(/<[^>]+>/g, "")}"></span>`).join("");
+  return `<div class="sbar" role="img" aria-label="${s.pct}% of the top target"><span class="sfill" style="width:${Math.min(100, s.got / top * 100).toFixed(1)}%"></span>${marks}</div>`;
+}
+const SSTATE = { running: ["Running", "ok"], upcoming: ["Not started", ""], ended: ["Ended", "dim"] };
+function schemeLine(s) {
+  if (s.state === "upcoming") return `Starts ${fdate(s.from)}`;
+  if (!s.next) return `<b class="good">Top target reached</b>`;
+  if (s.state === "ended") return `Ended ${schemeGot(s, s.need)} short of the next target`;
+  return `<b>${schemeGot(s, s.need)} more</b> in ${s.days_left} day${s.days_left === 1 ? "" : "s"}${s.per_day ? ` (about ${schemeGot(s, s.measure === "value" ? Math.ceil(s.per_day) : Math.ceil(s.per_day * 10) / 10)} a day)` : ""}`;
+}
+async function vSchemes() {
+  setTitle(false);
+  const d = await api(cpath("schemes"));
+  const own = S.me.owner;
+  view.innerHTML = `${deskHead("Supplier schemes", "Targets and rewards from your suppliers, counted from the purchases in Tally", own ? `<a class="btn primary" href="#/schemes/new">${ICON.plus}New scheme</a>` : "")}
+    ${d.schemes.length ? d.schemes.map((s) => { const [st, cls] = SSTATE[s.state]; return `<a class="page scard" href="#/schemes/${s.id}">
+      <div class="sch"><b>${h(s.name)}</b><span class="gtag ${cls}">${st}</span></div>
+      <div class="meta">${s.supplier ? h(s.supplier) : "Any supplier"} · ${fdate(s.from)} to ${fdate(s.to)}${s.items.length || s.groups.length ? ` · ${[...s.groups, ...s.items].slice(0, 3).map(h).join(", ")}${s.items.length + s.groups.length > 3 ? "…" : ""}` : ""}</div>
+      ${schemeBar(s)}
+      <div class="srow"><span>Bought <b>${schemeGot(s, s.got)}</b>${s.mixed_units ? ' <span class="dwarn" title="The items are in different units; only the main unit is counted">mixed units</span>' : ""}</span><span>${schemeLine(s)}</span></div>
+      <div class="srow"><span>Earned <b class="good">${rupees(s.earned, false)}</b>${s.next_reward ? ` · ${rupees(s.next_reward, false)} at the next target` : ""}</span>${s.claim.status ? `<span class="gtag ${s.claim.status === "received" ? "ok" : ""}">${s.claim.status === "received" ? "Received" : "Claimed"}</span>` : ""}</div></a>`; }).join("")
+      : `<section class="page"><div class="empty">No schemes yet.${own ? ` When a supplier or company offers a target (for example "buy 500 bags this quarter, get ₹10 a bag back"), add it here and Bahi keeps count from your purchases in Tally.` : ""}</div></section>`}
+    <p class="hint">Purchases count from the purchase vouchers in Tally between the scheme's dates, for the supplier and items you pick; debit notes (returns) are taken off unless you switch that off.</p>`;
+}
+async function vScheme(id) {
+  setTitle(false);
+  const s = await api(cpath(`schemes/${id}`));
+  const own = S.me.owner, [st, cls] = SSTATE[s.state];
+  view.innerHTML = `${deskHead(h(s.name), `${s.supplier ? h(s.supplier) : "Any supplier"} · ${fdate(s.from)} to ${fdate(s.to)} <span class="gtag ${cls}">${st}</span>`,
+      own ? `<a class="btn" href="#/schemes/${id}/edit">Edit</a>` : "")}
+    <section class="page" style="padding:14px 16px">${schemeBar(s)}
+      <div class="dtiles" style="margin:12px 0 0"><div class="dtile"><div class="l">Bought</div><div class="v">${schemeGot(s, s.got)}</div></div>
+        <div class="dtile ok"><div class="l">Reward earned</div><div class="v">${rupees(s.earned, false)}</div></div>
+        <div class="dtile"><div class="l">${s.next ? "Left for the next target" : "Targets"}</div><div class="v">${s.next ? schemeGot(s, s.need) : "All reached"}</div></div>
+        <div class="dtile"><div class="l">${s.state === "running" ? "Days left" : s.state === "upcoming" ? "Starts in" : "Ended"}</div><div class="v">${s.state === "ended" ? fdate(s.to) : s.state === "upcoming" ? s.days_total + " days" : s.days_left}</div></div></div>
+      <p style="margin:12px 0 0">${schemeLine(s)}${s.state === "running" && s.likely !== undefined ? `. At the pace so far you'd reach about <b>${schemeGot(s, s.measure === "value" ? Math.round(s.projected) : Math.round(s.projected * 10) / 10)}</b> by ${fdate(s.to)}${s.likely ? `, the ${slabText(s.likely, s)} target` : ", below the first target"}.` : ""}</p>
+      ${s.measure === "qty" && s.value ? `<p class="hint" style="margin:6px 0 0">Purchase value counted: ${rupees(s.value, false)}${s.mixed_units ? `. Units bought: ${Object.entries(s.units).map(([u, q]) => `${nfq3.format(q)} ${h(u || "(no unit)")}`).join(", ")}; only ${h(s.unit)} counts toward the target.` : ""}</p>` : ""}</section>
+    <section class="page"><div class="block-title">Targets</div>
+      ${dtable([{ t: "Target" }, { t: "Reward" }, { t: "Reward if reached", w: "150px", r: true }, { t: "", w: "90px" }],
+        s.slabs.map((sl) => ({ cells: [s.measure === "value" ? rupees(sl.target, false) : `${nfq3.format(sl.target)} ${h(s.unit)}`,
+          sl.per === "pct" ? `${sl.reward}% of purchase value` : sl.per === "unit" ? `₹${nf2.format(sl.reward)} per ${h(s.unit || "unit")}` : `₹${nf2.format(sl.reward)} fixed`,
+          rupees(sl.per === "unit" ? sl.reward * Math.max(s.qty, s.measure === "qty" ? sl.target : 0) : sl.per === "pct" ? sl.reward / 100 * Math.max(s.value, s.measure === "value" ? sl.target : 0) : sl.reward, false),
+          s.got >= sl.target ? '<span class="gtag ok">Reached</span>' : ""] })))}</section>
+    <section class="page" style="padding:14px 16px"><div class="block-title" style="padding:0 0 8px">Claim</div>
+      ${own ? `<form class="form" id="sclaim" style="padding:0"><div class="pdmode" role="radiogroup" aria-label="Claim status">${[["", "Not claimed yet"], ["claimed", "Claimed from the supplier"], ["received", "Received"]].map(([k, l]) =>
+        `<label><input type="radio" name="status" value="${k}" ${s.claim.status === k ? "checked" : ""}> ${l}</label>`).join("")}</div>
+        <div class="two"><label>Amount received<input name="amount" inputmode="decimal" value="${s.claim.amount || ""}" placeholder="${s.earned ? nf2.format(s.earned) : ""}"></label><label>Date<input type="date" name="date" value="${h(s.claim.date)}"></label></div>
+        <label>Note<input name="note" maxlength="200" value="${h(s.claim.note)}" placeholder="e.g. Credit note CN-45 from the supplier"></label>
+        <div class="actions" style="padding:0"><button class="btn" type="submit">Save</button></div></form>`
+        : `<p>${s.claim.status === "received" ? `Received ${rupees(s.claim.amount, false)}${s.claim.date ? " on " + fdate(s.claim.date) : ""}` : s.claim.status === "claimed" ? "Claimed from the supplier" : "Not claimed yet"}${s.claim.note ? ". " + h(s.claim.note) : ""}</p>`}</section>
+    ${s.note ? `<section class="page" style="padding:14px 16px"><b>Scheme terms</b><p style="margin:6px 0 0;white-space:pre-wrap">${h(s.note)}</p></section>` : ""}
+    <section class="page"><div class="block-title">Purchases counted <span>${s.bills.length}</span></div>
+      ${dtable([{ t: "Date", w: "100px" }, { t: "Voucher" }, { t: s.measure === "qty" ? "Quantity" : "Items", w: "130px", r: true }, { t: "Value", w: "140px", r: true }],
+        s.bills.map((b) => ({ href: `#/voucher/${b.id}`, cls: b.return ? "dim" : "", cells: [dayLabel(b.date), `${h(b.vtype)} ${h(b.number)}${s.supplier ? "" : ` · ${h(b.party)}`}${b.return ? ' <span class="gtag">return</span>' : ""}`,
+          `${nfq3.format(b.qty)} ${h(s.unit)}`, rupees(b.value, false)] })), "No purchases in this scheme yet.")}</section>`;
+  const f = $("#sclaim");
+  if (f) f.onsubmit = async (e) => {
+    e.preventDefault();
+    const claim = { status: (f.querySelector("input[name=status]:checked") || {}).value || "", amount: f.amount.value, date: f.date.value, note: f.note.value };
+    try { await api(cpath(`schemes/${id}`), { method: "POST", body: JSON.stringify({ ...s, claim }) }); toast("Saved."); vScheme(id); } catch (err) { toast(err.message); }
+  };
+}
+async function vSchemeForm(id) {
+  setTitle(false);
+  if (!S.me.owner) { view.innerHTML = '<div class="empty">Only the owner can change schemes.</div>'; return; }
+  const [fm, s] = await Promise.all([api(cpath("schemes", { form: 1 })), id ? api(cpath(`schemes/${id}`)) : null]);
+  const t = new Date(), q = Math.floor(t.getMonth() / 3);
+  const x = s || { name: "", supplier: "", measure: "qty", from: iso(new Date(t.getFullYear(), q * 3, 1)), to: iso(new Date(t.getFullYear(), q * 3 + 3, 0)), items: [], groups: [], returns: true, note: "",
+    slabs: [{ target: "", reward: "", per: "unit" }], claim: {} };
+  const slabRow = (sl) => `<div class="irow slrow"><label>Target<input name="target" inputmode="decimal" value="${sl.target ?? ""}" placeholder="500"></label>
+    <label>Reward<input name="reward" inputmode="decimal" value="${sl.reward ?? ""}" placeholder="10"></label>
+    <label>Reward is<select name="per">${Object.entries(PERLBL).map(([k, l]) => `<option value="${k}" ${sl.per === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <button class="btn ic" type="button" data-del aria-label="Remove this target">✕</button></div>`;
+  view.innerHTML = `${deskHead(id ? "Edit scheme" : "New supplier scheme", "")}
+    <form class="form page" id="schf" style="padding:16px">
+      <label>Scheme name<input name="name" maxlength="80" required value="${h(x.name)}" placeholder="e.g. Cement Q1 bag scheme"></label>
+      <label>Supplier<select name="supplier"><option value="">Any supplier (all purchases)</option>${fm.suppliers.map((n) => `<option ${n === x.supplier ? "selected" : ""}>${h(n)}</option>`).join("")}</select></label>
+      <div class="two"><label>From<input type="date" name="from" required value="${x.from}"></label><label>To<input type="date" name="to" required value="${x.to}"></label></div>
+      <div><b style="font-size:14px">Target is in</b><div class="pdmode" role="radiogroup"><label><input type="radio" name="measure" value="qty" ${x.measure !== "value" ? "checked" : ""}> Quantity (bags, kg, pieces…)</label>
+        <label><input type="radio" name="measure" value="value" ${x.measure === "value" ? "checked" : ""}> Purchase value (₹, before GST)</label></div></div>
+      <div><b style="font-size:14px">Items in the scheme</b> <span class="hint">Leave all unticked for every item bought from the supplier.</span>
+        ${fm.groups.length ? `<div class="toolbar" style="margin:6px 0">${fm.groups.map((g) => `<label class="chip"><input type="checkbox" name="grp" value="${h(g)}" ${x.groups.includes(g) ? "checked" : ""}> ${h(g)} (group)</label>`).join("")}</div>` : ""}
+        <input class="dsearch" id="schiq" type="search" placeholder="Find an item" style="margin:4px 0;width:100%">
+        <div class="schitems" id="schitems">${fm.items.map((n) => `<label><input type="checkbox" name="itm" value="${h(n)}" ${x.items.includes(n) ? "checked" : ""}> ${h(n)}</label>`).join("")}</div></div>
+      <div><b style="font-size:14px">Targets and rewards</b> <span class="hint">One line for each level, for example 500 bags → ₹10 a bag, 1,000 bags → ₹15 a bag.</span>
+        <div id="slabs">${x.slabs.map(slabRow).join("")}</div><button class="btn" type="button" id="addslab">${ICON.plus}Add a level</button></div>
+      <label class="pdsw" style="max-width:420px"><span>Take off returns (debit notes)</span><span class="switch"><input type="checkbox" name="returns" ${x.returns !== false ? "checked" : ""}><span></span></span></label>
+      <label>Scheme terms (optional)<textarea name="note" rows="3" maxlength="500" placeholder="e.g. Only bills paid within 30 days count. Credit note in July.">${h(x.note)}</textarea></label>
+      <div class="actions" style="padding:0"><button class="btn primary" type="submit">${id ? "Save" : "Add scheme"}</button><a class="btn" href="${id ? "#/schemes/" + id : "#/schemes"}">Cancel</a>
+        ${id ? '<button class="btn danger" type="button" id="schdel" style="margin-left:auto">Delete</button>' : ""}</div><div class="msg" role="status" id="schmsg"></div></form>`;
+  const f = $("#schf"), wireDel = () => f.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { if (f.querySelectorAll(".slrow").length > 1) b.closest(".slrow").remove(); });
+  wireDel();
+  $("#addslab").onclick = () => { $("#slabs").insertAdjacentHTML("beforeend", slabRow({ per: f.measure.value === "value" ? "pct" : "unit" })); wireDel(); };
+  $("#schiq").oninput = (e) => { const v = e.target.value.toLowerCase(); $("#schitems").querySelectorAll("label").forEach((l) => l.hidden = v && !l.textContent.toLowerCase().includes(v)); };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { name: f.name.value, supplier: f.supplier.value, from: f.from.value, to: f.to.value, measure: f.measure.value, returns: f.returns.checked, note: f.note.value,
+      items: [...f.querySelectorAll("input[name=itm]:checked")].map((i) => i.value), groups: [...f.querySelectorAll("input[name=grp]:checked")].map((i) => i.value),
+      slabs: [...f.querySelectorAll(".slrow")].map((r) => ({ target: r.querySelector("[name=target]").value, reward: r.querySelector("[name=reward]").value, per: r.querySelector("[name=per]").value })),
+      claim: (s && s.claim) || {} };
+    try { const r = await api(cpath(id ? `schemes/${id}` : "schemes"), { method: "POST", body: JSON.stringify(body) }); toast("Saved."); location.hash = `#/schemes/${r.id}`; }
+    catch (err) { $("#schmsg").textContent = err.message; }
+  };
+  if ($("#schdel")) $("#schdel").onclick = async () => {
+    if (!confirm(`Delete the scheme "${x.name}"? Nothing in Tally changes.`)) return;
+    await api(cpath(`schemes/${id}`), { method: "POST", body: JSON.stringify({ remove: true }) }); toast("Deleted."); location.hash = "#/schemes";
+  };
+}
+
+/* ---------------------------------------------------------------- licenses and renewals (owner)
+   Expiry dates of licenses, registrations, insurance and the like, with reminders and the documents themselves. */
+const RKINDS = [["gst", "GST registration", 0], ["fssai", "FSSAI food license", 12], ["shop", "Shop and establishment license", 12], ["trade", "Trade license (municipal)", 12],
+  ["wm", "Weights and measures stamping", 12], ["fire", "Fire NOC", 36], ["pollution", "Pollution consent (CTO)", 60], ["drug", "Drug license", 60], ["dsc", "Digital signature (DSC)", 24],
+  ["vins", "Vehicle insurance", 12], ["vfit", "Vehicle fitness certificate", 24], ["puc", "Vehicle PUC", 12], ["permit", "Vehicle permit or road tax", 12],
+  ["sins", "Shop or stock insurance", 12], ["rent", "Rent agreement", 11], ["ptax", "Professional tax", 12], ["tm", "Trademark", 120], ["other", "Other", 12]];
+const rkName = (k) => (RKINDS.find((x) => x[0] === k) || [0, "Other"])[1];
+function rdays(it) {
+  if (it.days === null || it.days === undefined) return '<span class="gtag">No expiry</span>';
+  if (it.days < 0) return `<span class="gtag bad">Expired ${-it.days} day${it.days === -1 ? "" : "s"} ago</span>`;
+  if (it.days === 0) return '<span class="gtag bad">Expires today</span>';
+  return `<span class="gtag ${it.state === "due" ? "warn" : "ok"}">${it.days} day${it.days === 1 ? "" : "s"} left</span>`;
+}
+async function vRenewals() {
+  setTitle(false);
+  if (!S.me.owner) { view.innerHTML = '<div class="empty">Only the owner can see licenses and renewals.</div>'; return; }
+  const d = await api("/api/renewals");
+  const grp = [["expired", "Expired"], ["due", "Due soon"], ["ok", "Valid"], ["none", "No expiry date"]];
+  view.innerHTML = `${deskHead("Licenses and renewals", "Expiry dates, reminders and the documents, for the whole business", `<a class="btn primary" href="#/renewals/new">${ICON.plus}Add</a>`)}
+    ${d.items.length ? grp.map(([k, l]) => { const its = d.items.filter((x) => x.state === k); return its.length ? `<section class="page"><div class="block-title">${l} <span>${its.length}</span></div>
+      ${its.map((it) => `<a class="row" href="#/renewals/${it.id}"><div class="main"><div class="name">${h(it.name)}</div>
+        <div class="meta">${[it.number ? h(it.number) : "", it.expiry ? "Expires " + fdate(it.expiry) : "", it.company ? h(it.company) : "", it.files.length ? `${it.files.length} document${it.files.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</div></div>
+        <div class="end">${rdays(it)}</div><span class="chev"></span></a>`).join("")}</section>` : ""; }).join("")
+      : `<section class="page"><div class="empty">Nothing added yet. Add your GST registration, FSSAI license, shop license, weights and measures stamping, vehicle insurance, digital signature and the like: Bahi reminds you before each one expires and keeps a photo of the document.</div></section>`}
+    <p class="hint">Reminders show on Home when one is due within its reminder days, and go to your Telegram chat (Settings, Telegram) when it first comes due, a week before, the day before, on the day and once after it expires.</p>`;
+}
+async function vRenewal(id) {
+  setTitle(false);
+  if (!S.me.owner) { view.innerHTML = '<div class="empty">Only the owner can see licenses and renewals.</div>'; return; }
+  const d = await api("/api/renewals");
+  const it = id === "new" ? null : d.items.find((x) => x.id === id);
+  if (id !== "new" && !it) { view.innerHTML = '<div class="empty">That one isn\'t here any more.</div>'; return; }
+  const x = it || { name: "", kind: "", number: "", authority: "", company: "", issued: "", expiry: "", remind: 30, period: 12, cost: "", note: "", files: [], history: [] };
+  view.innerHTML = `${deskHead(it ? h(it.name) : "Add a license or renewal", it ? `${h(rkName(it.kind))} ${rdays(it)}` : "")}
+    ${it ? `<section class="page" style="padding:14px 16px"><div class="dacts"><button class="btn primary" id="rnew">Renewed</button>
+      <label class="btn">${ICON.plus}Add photo or PDF<input type="file" id="rfile" accept="image/*,application/pdf" hidden></label></div>
+      ${x.files.length ? `<div class="rfiles">${x.files.map((f) => `<div class="rfile"><a href="/api/renewals/${id}/file/${f.id}" target="_blank" rel="noopener">${f.type.startsWith("image/")
+        ? `<img src="/api/renewals/${id}/file/${f.id}" alt="${h(f.name)}" loading="lazy">` : '<span class="rpdf">PDF</span>'}<span>${h(f.name)}</span></a>
+        <button class="btn ic" data-rmf="${f.id}" aria-label="Remove ${h(f.name)}">✕</button></div>`).join("")}</div>` : '<p class="hint" style="margin:10px 0 0">Keep a photo or PDF of the certificate here, to show or send when asked.</p>'}</section>` : ""}
+    <form class="form page" id="rf" style="padding:16px">
+      <label>Kind<select name="kind">${RKINDS.map(([k, l]) => `<option value="${k}" ${x.kind === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label>Name<input name="name" maxlength="100" required value="${h(x.name)}" placeholder="e.g. FSSAI license, or Vehicle insurance RJ23 GA 1234"></label>
+      <div class="two"><label>Number<input name="number" maxlength="80" value="${h(x.number)}" placeholder="License or policy number"></label><label>Issued by<input name="authority" maxlength="100" value="${h(x.authority)}" placeholder="e.g. Nagar Palika, insurer"></label></div>
+      <div class="two"><label>Issued on<input type="date" name="issued" value="${x.issued}"></label><label>Expires on<input type="date" name="expiry" value="${x.expiry}"><span class="hint">Leave empty if it never expires.</span></label></div>
+      <div class="two"><label>Remind me before (days)<input name="remind" inputmode="numeric" value="${x.remind}"></label><label>Renewed for (months)<input name="period" inputmode="numeric" value="${x.period || ""}" placeholder="12"><span class="hint">Used to fill the next expiry when you press Renewed.</span></label></div>
+      <div class="two"><label>Renewal fee (₹)<input name="cost" inputmode="decimal" value="${x.cost || ""}"></label><label>Company (optional)<select name="company"><option value="">The whole business</option>${S.companies.map((c) => `<option ${c.name === x.company ? "selected" : ""}>${h(c.name)}</option>`).join("")}</select></label></div>
+      <label>Note<textarea name="note" rows="2" maxlength="500" placeholder="e.g. Renew online at foscos.fssai.gov.in; agent's number">${h(x.note)}</textarea></label>
+      <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button><a class="btn" href="#/renewals">Back</a>${it ? '<button class="btn danger" type="button" id="rdel" style="margin-left:auto">Delete</button>' : ""}</div>
+      <div class="msg" role="status" id="rmsg"></div></form>
+    ${x.history && x.history.length ? `<section class="page"><div class="block-title">Renewal history</div>${x.history.map((r) => `<div class="row" style="cursor:default"><div class="main"><div class="name">Renewed ${fdate(r.renewed)}</div>
+      <div class="meta">Old expiry ${r.expiry ? fdate(r.expiry) : "–"}${r.note ? " · " + h(r.note) : ""}</div></div><div class="end">${r.cost ? rupees(r.cost, false) : ""}</div></div>`).join("")}</section>` : ""}`;
+  const f = $("#rf");
+  f.kind.onchange = () => { const k = RKINDS.find((r) => r[0] === f.kind.value); if (!f.name.value || RKINDS.some((r) => r[1] === f.name.value)) f.name.value = k[1]; if (!it) f.period.value = k[2] || ""; };
+  if (!it) { f.kind.value = "fssai"; f.kind.onchange(); }
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(f));
+    try { const r = await api(`/api/renewals${it ? "/" + id : ""}`, { method: "POST", body: JSON.stringify(body) }); toast("Saved."); if (!it) location.hash = `#/renewals/${r.id}`; else vRenewal(id); }
+    catch (err) { $("#rmsg").textContent = err.message; }
+  };
+  if (!it) return;
+  $("#rdel").onclick = async () => { if (!confirm(`Delete "${it.name}" and its documents?`)) return; await api(`/api/renewals/${id}/remove`, { method: "POST", body: "{}" }); location.hash = "#/renewals"; };
+  $("#rfile").onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    toast("Uploading");
+    const r = await fetch(`/api/renewals/${id}/file?name=${encodeURIComponent(file.name.replace(/\.[^.]+$/, ""))}`, { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { toast(j.error || "Couldn't upload."); return; }
+    vRenewal(id);
+  };
+  document.querySelectorAll("[data-rmf]").forEach((b) => b.onclick = async () => { if (!confirm("Remove this document?")) return; await api(`/api/renewals/${id}/file/${b.dataset.rmf}`, { method: "POST", body: "{}" }); vRenewal(id); });
+  $("#rnew").onclick = () => {
+    let next = "";
+    if (it.expiry && it.period) { const dd = new Date(it.expiry + "T00:00:00"); dd.setMonth(dd.getMonth() + it.period); next = iso(dd); }
+    const dlg = $("#sheet");
+    dlg.innerHTML = `<h3>Renewed: ${h(it.name)}</h3><form class="form" id="rnf" style="padding:0 14px 14px">
+      <label>New expiry date<input type="date" name="expiry" required value="${next}"></label>
+      <div class="two"><label>Fee paid (₹)<input name="cost" inputmode="decimal" value="${it.cost || ""}"></label><label>Note<input name="note" maxlength="200" placeholder="e.g. receipt no."></label></div>
+      <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button></div><div class="msg" role="status"></div></form>`;
+    dlg.showModal();
+    $("#rnf").onsubmit = async (ev) => {
+      ev.preventDefault();
+      try { await api(`/api/renewals/${id}/renew`, { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(ev.target))) }); dlg.close(); toast("Renewed. Add the new certificate's photo."); vRenewal(id); }
+      catch (err) { dlg.querySelector(".msg").textContent = err.message; }
+    };
+  };
+}
+
+/* ---------------------------------------------------------------- barcode and price labels
+   Pick items, how many labels each, and the label size; Bahi makes a PDF for a label printer roll or an A4 sheet. */
+async function vLabels() {
+  setTitle(false);
+  const d = await api(cpath("labels"));
+  const st = d.settings, sh = st.show;
+  S.lab = S.lab || {};
+  const sel = S.lab;               // item name -> { copies, mrp, price }
+  const groups = [...new Set(d.items.map((i) => i.group).filter(Boolean))].sort();
+  const co = S.companies.find((c) => c.id === S.cid) || {};
+  const sw = (k, t) => `<label class="pdsw"><span>${t}</span><span class="switch"><input type="checkbox" data-sh="${k}" ${sh[k] ? "checked" : ""}><span></span></span></label>`;
+  view.innerHTML = `${deskHead("Barcode and price labels", "Print labels with the item name, MRP, your price and barcode", "")}
+    <section class="page" style="padding:14px 16px"><div class="two"><label class="lbl">Label size<select id="lsize">${d.sizes.map((z) => `<option value="${z.key}" ${z.key === st.size ? "selected" : ""}>${h(z.name)}</option>`).join("")}</select></label>
+      <label class="lbl" id="lskipw">Labels already used on the first sheet<input id="lskip" inputmode="numeric" value="0"></label></div>
+      <label class="lbl">Shop name on the label<input id="lshop" maxlength="60" value="${h(st.shop || co.name || "")}"></label>
+      <div class="pdgrid">${sw("shop", "Shop name")}${sw("name", "Item name")}${sw("mrp", "MRP")}${sw("price", "Your price")}${sw("save", "You save")}${sw("barcode", "Barcode")}${sw("code", "Number under the barcode")}${sw("unit", "Unit (Kg, Ltr…)")}${sw("packed", "Packed on date")}</div>
+      <div class="two" style="margin-top:6px"><label class="lbl">Packed on<input type="date" id="lpacked" value="${iso(new Date())}"></label>
+        <label class="pdsw"><span>Price with GST</span><span class="switch"><input type="checkbox" id="lgst" ${st.price_gst ? "checked" : ""}><span></span></span></label></div>
+      <p class="hint" style="margin:6px 0 0">Your price starts at the last rate each item was sold at in Tally; change it here for the label. MRPs you type are remembered. Tally isn't changed.</p></section>
+    <section class="page"><div class="dtools"><div class="toolbar"><select id="lgrp" class="dsearch" style="flex:0 1 200px"><option value="">All groups</option>${groups.map((g) => `<option>${h(g)}</option>`).join("")}</select>
+      <button class="btn" type="button" id="lall">Select all shown</button><button class="btn" type="button" id="lnone">Clear</button><button class="btn" type="button" id="lstock">Copies = stock in hand</button></div>
+      <input class="dsearch" id="lq" type="search" placeholder="Find an item or barcode"></div>
+      <div id="lrows"></div></section>
+    <div class="labbar"><span id="lcount">No labels picked</span><button class="btn" type="button" id="lcodes" title="Give a new barcode to the picked items that have none">Give barcodes</button><button class="btn primary" type="button" id="lprint">${ICON.print}Print labels</button></div>`;
+  const priceOf = (i) => sel[i.name] && sel[i.name].price !== undefined ? sel[i.name].price : ($("#lgst").checked ? i.price : i.rate) || "";
+  const draw = () => {
+    const q = $("#lq").value.toLowerCase(), g = $("#lgrp").value;
+    const list = d.items.filter((i) => (!g || i.group === g) && (!q || i.name.toLowerCase().includes(q) || (i.code || "").includes(q)));
+    $("#lrows").innerHTML = dtable([{ t: "", w: "36px" }, { t: "Item" }, { t: "Barcode", w: "150px" }, { t: "MRP ₹", w: "110px" }, { t: "Label price ₹", w: "120px" }, { t: "Labels", w: "90px" }],
+      list.map((i) => ({ cells: [`<input type="checkbox" data-pick="${h(i.name)}" ${sel[i.name] ? "checked" : ""} aria-label="Pick ${h(i.name)}">`,
+        `<b>${h(i.name)}</b><div class="meta">${h(i.group)}${i.in_hand !== undefined && i.in_hand !== null ? ` · ${nfq3.format(i.in_hand)} ${h(i.unit)} in stock` : ""}</div>`,
+        i.code ? `<code>${h(i.code)}</code>` : '<span class="hint">No barcode</span>',
+        `<input class="lin" data-mrp="${h(i.name)}" inputmode="decimal" value="${i.mrp ?? ""}" placeholder="–" aria-label="MRP of ${h(i.name)}">`,
+        `<input class="lin" data-price="${h(i.name)}" inputmode="decimal" value="${priceOf(i)}" aria-label="Label price of ${h(i.name)}">`,
+        `<input class="lin" data-copies="${h(i.name)}" inputmode="numeric" value="${sel[i.name] ? sel[i.name].copies : 1}" aria-label="Labels for ${h(i.name)}">`] })), "No items match.");
+    wireRows();
+  };
+  const count = () => {
+    const n = Object.values(sel).reduce((t, x) => t + (+x.copies || 0), 0), k = Object.keys(sel).length;
+    $("#lcount").textContent = k ? `${n} label${n === 1 ? "" : "s"} for ${k} item${k === 1 ? "" : "s"}` : "No labels picked";
+  };
+  const pick = (name, on) => { if (on) sel[name] = sel[name] || { copies: 1 }; else delete sel[name]; count(); };
+  const wireRows = () => {
+    view.querySelectorAll("[data-pick]").forEach((c) => c.onchange = () => pick(c.dataset.pick, c.checked));
+    view.querySelectorAll("[data-copies]").forEach((c) => c.oninput = () => { const n = c.dataset.copies; pick(n, true); sel[n].copies = Math.max(0, parseInt(c.value || "0", 10) || 0); view.querySelector(`[data-pick="${CSS.escape(n)}"]`).checked = true; count(); });
+    view.querySelectorAll("[data-price]").forEach((c) => c.onchange = () => { const n = c.dataset.price; pick(n, true); sel[n].price = c.value; view.querySelector(`[data-pick="${CSS.escape(n)}"]`).checked = true; });
+    view.querySelectorAll("[data-mrp]").forEach((c) => c.onchange = async () => {
+      const n = c.dataset.mrp, it = d.items.find((i) => i.name === n);
+      try { await api(cpath("labels"), { method: "POST", body: JSON.stringify({ action: "mrp", item: n, mrp: c.value }) }); it.mrp = c.value ? +c.value.replace(/,/g, "") : null; } catch (e) { toast(e.message); }
+    });
+  };
+  const sheet = () => (d.sizes.find((z) => z.key === $("#lsize").value) || {}).sheet;
+  const skipVis = () => { $("#lskipw").hidden = !sheet(); };
+  $("#lsize").onchange = skipVis; skipVis();
+  $("#lq").oninput = draw; $("#lgrp").onchange = draw;
+  $("#lgst").onchange = () => { Object.values(sel).forEach((x) => delete x.price); draw(); };
+  $("#lall").onclick = () => { view.querySelectorAll("[data-pick]").forEach((c) => { c.checked = true; pick(c.dataset.pick, true); }); };
+  $("#lnone").onclick = () => { Object.keys(sel).forEach((k) => delete sel[k]); draw(); count(); };
+  $("#lstock").onclick = () => {
+    const ks = Object.keys(sel); if (!ks.length) { toast("Pick the items first."); return; }
+    ks.forEach((k) => { const it = d.items.find((i) => i.name === k); sel[k].copies = Math.max(0, Math.ceil(it && it.in_hand > 0 ? it.in_hand : 0)); });
+    draw(); count();
+  };
+  $("#lcodes").onclick = async () => {
+    const need = Object.keys(sel).filter((k) => !(d.items.find((i) => i.name === k) || {}).code);
+    if (!need.length) { toast(Object.keys(sel).length ? "Every picked item already has a barcode." : "Pick the items first."); return; }
+    if (!confirm(`Give a new barcode to ${need.length} item${need.length === 1 ? "" : "s"} without one? Scanning it in Bahi then finds the item. Tally isn't changed.`)) return;
+    const r = await api(cpath("labels"), { method: "POST", body: JSON.stringify({ action: "codes", items: need }) });
+    Object.entries(r.made).forEach(([n, c]) => { const it = d.items.find((i) => i.name === n); if (it) it.code = c; });
+    S.bcodes = null; toast(`${Object.keys(r.made).length} new barcode${Object.keys(r.made).length === 1 ? "" : "s"}.`); draw();
+  };
+  $("#lprint").onclick = async () => {
+    const items = Object.entries(sel).filter(([, v]) => +v.copies > 0).map(([n, v]) => { const it = d.items.find((i) => i.name === n) || {};
+      return { name: n, code: it.code || "", unit: it.unit || "", mrp: it.mrp || "", price: v.price !== undefined ? v.price : priceOf(it), copies: v.copies }; });
+    if (!items.length) { toast("Pick at least one item."); return; }
+    const show = Object.fromEntries([...view.querySelectorAll("[data-sh]")].map((c) => [c.dataset.sh, c.checked]));
+    if (show.barcode && items.some((i) => !i.code)) toast("Items without a barcode print without one. Use 'Give barcodes' first if you want them.");
+    try {
+      const r = await api(cpath("labels"), { method: "POST", body: JSON.stringify({ action: "print", size: $("#lsize").value, shop: $("#lshop").value, show, price_gst: $("#lgst").checked,
+        skip: sheet() ? $("#lskip").value : 0, packed_on: $("#lpacked").value, items }) });
+      printPdf(r.url, "Labels");
+    } catch (e) { toast(e.message); }
+  };
+  draw(); count();
+}
+
 async function route() {
   offlineSeen = false;
   const [path, qs] = location.hash.slice(1).split("?");
@@ -5791,6 +6097,9 @@ async function route() {
       case "lost": await vLost(); break;
       case "statements": await vStatements(); break;
       case "pricelist": await vPriceList(); break;
+      case "labels": await vLabels(); break;
+      case "schemes": await (parts[1] === "new" ? vSchemeForm("") : parts[1] && parts[2] === "edit" ? vSchemeForm(parts[1]) : parts[1] ? vScheme(parts[1]) : vSchemes()); break;
+      case "renewals": await (parts[1] ? vRenewal(parts[1]) : vRenewals()); break;
       case "profit": await vProfit(parts[1]); break;
       case "quotes": await vQuotes(); break;
       case "quote": await (parts[1] === "new" || parts[2] === "edit" ? vQuoteForm(parts[1] === "new" ? null : +parts[1]) : vQuote(+parts[1])); break;

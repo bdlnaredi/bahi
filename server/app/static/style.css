@@ -1405,3 +1405,35 @@ a.drow:hover { background: var(--sheet); }
 .netchk { padding: 12px 14px 14px; border-top: 1px solid var(--lk-line); }
 .netrow { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; font-size: 14px; }
 .netrow .hint { overflow-wrap: anywhere; }
+/* supplier schemes */
+.scard { display: block; padding: 14px 16px; text-decoration: none; color: var(--ink); }
+.scard:hover { background: var(--sheet); }
+.sch { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 16px; }
+.srow { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; margin-top: 6px; }
+.sbar { position: relative; height: 12px; border-radius: 6px; background: var(--lk-line); margin: 12px 0 4px; }
+.sfill { position: absolute; inset: 0 auto 0 0; background: var(--lk-green); border-radius: 6px; }
+.smark { position: absolute; top: -4px; width: 3px; height: 20px; margin-left: -1.5px; background: var(--ink-3); border-radius: 2px; }
+.smark.hit { background: var(--lk-green-ink); }
+.good { color: var(--good); }
+.gtag.warn { background: #fff1d6; color: #8a5a00; }
+.gtag.dim { opacity: .7; }
+.schitems { max-height: 220px; overflow-y: auto; border: 1px solid var(--lk-line); border-radius: 10px; padding: 6px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 14px; font-size: 14px; }
+.schitems label, .toolbar label.chip { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.slrow { display: grid; grid-template-columns: 1fr 1fr 1.3fr auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+/* renewals */
+.rfiles { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.rfile { position: relative; width: 120px; }
+.rfile a { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--ink); font-size: 12.5px; }
+.rfile img, .rpdf { width: 120px; height: 90px; object-fit: cover; border-radius: 8px; border: 1px solid var(--lk-line); background: var(--sheet); }
+.rpdf { display: grid; place-items: center; font-weight: 800; color: #b3261e; }
+.rfile .btn.ic { position: absolute; top: 4px; right: 4px; min-height: 0; padding: 2px 7px; background: var(--paper); }
+/* labels */
+.lin { width: 100%; border: 1px solid var(--lk-line); border-radius: 8px; padding: 6px 8px; font-size: 14px; background: var(--paper); }
+.lbl { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.lbl input, .lbl select { border: 1px solid var(--lk-line); border-radius: 8px; padding: 8px 10px; font-weight: 400; background: var(--paper); }
+.labbar { position: sticky; bottom: 0; z-index: 3; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; padding: 10px 14px; margin: 0 -4px; background: var(--paper); border-top: 1px solid var(--lk-line); box-shadow: 0 -4px 12px rgba(15, 23, 42, .06); }
+.labbar #lcount { margin-right: auto; font-weight: 700; }
+@media (max-width: 759.98px) { .slrow { grid-template-columns: 1fr 1fr; } .labbar { bottom: 64px; } }
+section.page > .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form .pdmode label { flex-direction: row; align-items: center; gap: 6px; font-weight: 400; }
+.form .toolbar label.chip { flex-direction: row; }

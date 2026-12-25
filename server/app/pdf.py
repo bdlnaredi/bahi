@@ -344,7 +344,7 @@ class PDF:
             if footer:
                 extra.append(b"BT 0 0 0 rg /F1 7.5 Tf %.2f 18 Td (" % (self.W / 2 - width(footer, 7.5) / 2)
                              + self._esc(footer) + b") Tj ET")
-            if total > 1:
+            if total > 1 and not getattr(self, "no_page_numbers", False):
                 pg = f"Page {i} of {total}"
                 extra.append(b"BT 0 0 0 rg /F1 7.5 Tf %.2f 18 Td (" % (self.W - 28 - width(pg, 7.5)) + self._esc(pg) + b") Tj ET")
             stream = b"\n".join(ops + extra)
@@ -932,6 +932,8 @@ def code128(data):
         return []
     if data.isdigit() and len(data) % 2 == 0:
         codes = [105] + [int(data[i:i + 2]) for i in range(0, len(data), 2)]
+    elif data.isdigit() and len(data) >= 5:          # odd run of digits (an EAN-13 code): set C, then the last digit in set B
+        codes = [105] + [int(data[i:i + 2]) for i in range(0, len(data) - 1, 2)] + [100, ord(data[-1]) - 32]
     elif all(32 <= ord(c) < 127 for c in data):
         codes = [104] + [ord(c) - 32 for c in data]
     else:
@@ -1717,4 +1719,136 @@ def outstanding_pdf(d):
     y -= 12
     p.text(R - 130, y, "Total", 9, "B", "right")
     p.text(R, y, inr(abs(tot)), 9, "B", "right")
+    return p.output()
+
+
+# ---------------------------------------------------------------- barcode and price labels
+def _amt(n):
+    """120 or 120.50: whole rupees without the paise."""
+    s = inr(n)
+    return s[:-3] if s.endswith(".00") else s
+
+
+def labels_pdf(d):
+    """Labels for stock items on a roll (one page a label) or an A4 sheet: d = {size, show, shop, items: [{name, code,
+    unit, mrp, price, copies}], skip (labels already used on the first sheet), packed_on}."""
+    import labels as L_
+    z = L_.SIZES[d["size"]]
+    mm = L_.MM
+    show = d["show"]
+    p = PDF()
+    p.W, p.H = z["page"][0] * mm, z["page"][1] * mm
+    p.no_page_numbers = True
+    lw, lh = z["label"][0] * mm, z["label"][1] * mm
+    per_page = z["cols"] * z["rows"]
+    seq = [None] * d.get("skip", 0) if per_page > 1 else []
+    for it in d["items"]:
+        seq += [it] * it["copies"]
+    sheet = per_page > 1
+
+    def money(x, y, n, size, bold, align="left"):
+        """₹ and the amount with its baseline at y; returns the width."""
+        s = _amt(n)
+        w = 560 * size / 1000 + width(s, size, bold) + size * .08
+        x0 = x - w if align == "right" else x - w / 2 if align == "center" else x
+        adv = p.rupee(x0, y, size, bold)
+        p.text(x0 + adv + size * .08, y, s, size, "B" if bold else "R")
+        return w
+
+    def one(x, y, it):
+        """One label with its bottom-left corner at (x, y)."""
+        pad = 1.6 * mm if lh > 22 * mm else 1.2 * mm
+        L, R, T, B = x + pad, x + lw - pad, y + lh - pad, y + pad
+        inner = R - L
+        price, mrp = it.get("price") if show["price"] else None, it.get("mrp") if show["mrp"] else None
+        mrp_line = mrp
+        save = round(mrp - price, 2) if (show["save"] and mrp and price and mrp - price >= 0.5) else 0
+        code = it.get("code") if show["barcode"] else ""
+        mods = code128(code) if code else []
+        k = min(lh / (25 * mm), lw / (38 * mm) * 1.15, 1.7)
+
+        def plan(k):
+            rows = []
+            if show["shop"] and d.get("shop"):
+                rows.append(("shop", 5.2 * k))
+            if show["name"]:
+                nm = wrap(it["name"], 7.4 * k, inner, True)
+                if len(nm) > 2:
+                    nm = nm[:2]
+                    nm[1] = fit(nm[1] + " …", 7.4 * k, inner, True)
+                rows += [("name", 7.4 * k, ln) for ln in nm]
+            unit_txt = (it.get("unit") or "").strip()
+            unit_txt = "" if unit_txt.lower().rstrip(".") in ("nos", "no", "pcs", "pc", "piece", "pieces", "units", "unit") else unit_txt
+            extra = " · ".join(x_ for x_ in ((unit_txt and show["unit"]) and f"Price per {unit_txt}" or "",
+                                             (show["packed"] and d.get("packed_on")) and f"Packed {tdate(d['packed_on'])}" or "") if x_)
+            if extra:
+                rows.append(("extra", 5 * k, extra))
+            if price or mrp_line:
+                rows.append(("price", (9.5 if price else 7.5) * k))
+            if save:
+                rows.append(("save", 5.4 * k))
+            bh = 0
+            if mods:
+                bh = max(lh * .26, 5.5 * mm) * (1 if k >= .8 else .9)
+            used = sum(r[1] * 1.18 for r in rows) + (bh + (5 * k * 1.15 if show["code"] else 0) + 1.2 if mods else 0)
+            return rows, bh, used
+        rows, bh, used = plan(k)
+        while used > T - B and k > .45:
+            k *= .93
+            rows, bh, used = plan(k)
+        yy = T
+        for r in rows:
+            kind, size = r[0], r[1]
+            yy -= size * 1.0
+            if kind == "shop":
+                p.text((L + R) / 2, yy, fit(d["shop"], size, inner, True), size, "B", "center", GREY)
+            elif kind == "name":
+                p.text((L + R) / 2, yy, r[2], size, "B", "center")
+            elif kind == "extra":
+                p.text((L + R) / 2, yy, fit(r[2], size, inner), size, "R", "center", GREY)
+            elif kind == "price":
+                if price and mrp_line and mrp_line > price:
+                    ms = size * .62
+                    lab_w = width("MRP ", ms)
+                    p.text(L, yy, "MRP ", ms, "R", "left", GREY)
+                    mw = money(L + lab_w, yy, mrp_line, ms, False)
+                    p.line(L + lab_w - .5, yy + ms * .32, L + lab_w + mw + .5, yy + ms * .32, .6)
+                    money(R, yy, price, size, True, "right")
+                elif price:
+                    if mrp_line:
+                        ms = size * .6
+                        p.text(L, yy, "MRP", ms, "R", "left", GREY)
+                    money((L + R) / 2 + (width("MRP", size * .6) / 2 if mrp_line else 0), yy, price, size, True, "center")
+                else:
+                    tw = width("MRP ", size, True) + 560 * size / 1000 + width(_amt(mrp_line), size, True)
+                    x0 = (L + R) / 2 - tw / 2
+                    p.text(x0, yy, "MRP ", size, "B")
+                    money(x0 + width("MRP ", size, True), yy, mrp_line, size, True)
+            elif kind == "save":
+                s1 = "You save "
+                tw = width(s1, size, True) + 560 * size / 1000 + width(_amt(save), size, True)
+                x0 = (L + R) / 2 - tw / 2
+                p.text(x0, yy, s1, size, "B")
+                money(x0 + width(s1, size, True), yy, save, size, True)
+            yy -= size * .18
+        if mods:
+            ts = 5 * k
+            by = B + (ts * 1.15 if show["code"] else 0)
+            quiet = 10                                        # modules of white each side, so scanners find the edges
+            unit = min(inner / (sum(mods) + 2 * quiet), .5 * mm)
+            bw = unit * sum(mods)
+            p.barcode((L + R) / 2 - bw / 2, by, bw + .01, min(bh, (yy - by) - .8) if yy - by > 3 * mm else bh, code)
+            if show["code"]:
+                p.text((L + R) / 2, B + .4, code, ts, "R", "center")
+
+    for i, it in enumerate(seq):
+        slot = i % per_page
+        if i and slot == 0:
+            p.new_page()
+        if it is None:
+            continue
+        col, row = slot % z["cols"], slot // z["cols"]
+        x = (z["left"] + col * z["px"]) * mm
+        y = p.H - (z["top"] + row * z["py"]) * mm - lh
+        one(x, y, it)
     return p.output()

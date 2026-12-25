@@ -17,12 +17,15 @@ DIR = os.path.join(DATA_DIR, "backups")
 KEEP = 7
 AT = os.environ.get("BACKUP_TIME", "02:30")
 EXTRA = ["telegram.json", "followups.json", "app_password.json", "users.json", "sync.json", "interest.json",
-         "stock_min.json", "links.json", "upi.json", "barcodes.json", "credit.json", "reminders.json", "quotes.json", "statements.json", "targets.json", "activity.log", "cheques.json", "stockcount.json"]
-DBS = ["tally.db", "entries.db"]          # copied with sqlite's own backup, safe while the app is running
+         "stock_min.json", "links.json", "upi.json", "barcodes.json", "credit.json", "reminders.json", "quotes.json", "statements.json", "targets.json", "activity.log", "cheques.json", "stockcount.json",
+         "schemes.json", "renewals.json", "labels.json", "greetings.json", "bizpage.json", "party_emails.json", "interest_parties.json"]
+DBS = ["tally.db", "entries.db", "crm.db"]          # copied with sqlite's own backup, safe while the app is running
 NAME = re.compile(r"^bahi-\d{4}-\d{2}-\d{2}(-before-restore-\d{6})?\.zip$")
 BANKREC = re.compile(r"^bankrec/[0-9a-f]{16}\.json$")
 FOLDERS = {"bankrec": BANKREC, "photos": re.compile(r"^photos/[0-9a-f]{32}\.jpg$"),
-           "gstr1tally": re.compile(r"^gstr1tally/\d+\.json$"), "gstr3btally": re.compile(r"^gstr3btally/\d+\.json$")}
+           "gstr1tally": re.compile(r"^gstr1tally/\d+\.json$"), "gstr3btally": re.compile(r"^gstr3btally/\d+\.json$"),
+           "renewals": re.compile(r"^renewals/[0-9a-f]{10}/[0-9a-f]{12}\.(jpg|png|webp|pdf)$"),
+           "brand": re.compile(r"^brand/([0-9a-f]{16}_[a-z]+\.png|print\.json)$")}
 OLD = re.compile(r"^(tally3b|gstr2b)/")   # in older backups (GSTR-3B and GSTR-2B, since removed): accepted, not restored
 _lock = threading.Lock()
 
@@ -67,9 +70,11 @@ def _make(out):
         for folder, pat in FOLDERS.items():
             bdir = os.path.join(DATA_DIR, folder)
             if os.path.isdir(bdir):
-                for n in os.listdir(bdir):
-                    if pat.match(f"{folder}/{n}"):
-                        z.write(os.path.join(bdir, n), f"{folder}/{n}")
+                for root, _, files in os.walk(bdir):          # renewals keeps one folder per license
+                    for n in files:
+                        rel = os.path.relpath(os.path.join(root, n), DATA_DIR).replace(os.sep, "/")
+                        if pat.match(rel):
+                            z.write(os.path.join(root, n), rel)
     os.replace(out + ".tmp", out)
     return out
 
@@ -132,8 +137,13 @@ def check(raw):
     for n in EXTRA:
         if n in names:
             try:
-                json.loads(read(n))
-            except ValueError:
+                if n.endswith(".log"):           # the activity log: one JSON record a line
+                    for ln in read(n).decode("utf-8").splitlines():
+                        if ln.strip():
+                            json.loads(ln)
+                else:
+                    json.loads(read(n))
+            except (ValueError, UnicodeDecodeError):
                 raise ValueError(f"The {n} inside that backup is damaged.")
     return names, read
 
@@ -166,6 +176,7 @@ def restore(raw):
                 os.makedirs(bdir, exist_ok=True)
                 for n in names:
                     if pat.match(n):
+                        os.makedirs(os.path.dirname(os.path.join(DATA_DIR, n)), exist_ok=True)
                         with open(os.path.join(DATA_DIR, n), "wb") as f:
                             f.write(read(n))
     store.init()              # an older layout is set up again (the next sync refills it)

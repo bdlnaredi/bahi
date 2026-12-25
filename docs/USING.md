@@ -515,7 +515,7 @@ Party names, item names, addresses and narrations written in Hindi print correct
 
 The server makes a backup every night at 02:30 and keeps the last 7. **Reports → Settings → Backups** shows when the last one ran, lets you download any of them, and has a **Back up now** button.
 
-Each backup is a `.zip` file in the `backups` folder next to your data on Unraid (`/mnt/user/appdata/bahi/data/backups`). It holds the synced copy of your books, phone entries, follow-up notes, staff logins, bank statements you uploaded, and your settings. Your books themselves are always in Tally; the backup saves you a long re-sync and keeps everything you did in the app.
+Each backup is a `.zip` file in the `backups` folder next to your data on Unraid (`/mnt/user/appdata/bahi/data/backups`). It holds the synced copy of your books, phone entries, follow-up notes, CRM (follow-ups, enquiries and the WhatsApp inbox), festival greetings, customers' email addresses, staff logins, bank statements you uploaded, your logo, signature and PDF settings, the business web page, supplier schemes, licenses and renewals with their documents, label MRPs, and your settings. Sign-ins to WhatsApp, email and Google Drive or OneDrive aren't in it: connect those again after restoring onto a new server. Your books themselves are always in Tally; the backup saves you a long re-sync and keeps everything you did in the app.
 
 ### Restoring
 
@@ -610,6 +610,36 @@ The money goes straight from the customer's UPI app to your bank; Bahi never han
 - **Give items their barcodes:** Stock → **Scan** → scan a product. A barcode Bahi doesn't know asks which item it is; then scan the next. Or open an item and tap **Scan a barcode for this item** (one item can have several: different pack sizes, the maker's code and your own). Barcodes are kept in Bahi; Tally's item masters aren't changed.
 - **Bill by scanning:** in a new sales or purchase entry (or an order), tap **Scan items**. Each scan adds the item with quantity 1 and its usual rate; scanning the same item again adds one more. Close the scanner when done, check the entry and save; it goes to Tally as usual.
 - The Android app uses Google's scanner (no camera permission needed). In a browser, the camera is used where the browser can read barcodes; otherwise type the code, or use a USB / Bluetooth barcode scanner (they type the code for you).
+
+## Barcode and price labels
+
+**Items → Barcode labels** (or Reports → Barcode and Price Labels), for anyone who can see stock.
+
+- **Pick the items** (search, or filter by stock group) and how many labels each; **Copies = stock in hand** sets one label for every piece in stock.
+- **MRP:** type it once per item; Bahi remembers it (Tally's MRP isn't read or changed). **Label price** starts at the last rate the item was sold at in Tally, with GST (switch off **Price with GST** for the rate before GST); change it on the label screen if you like. When the price is below the MRP, the label shows the MRP struck through, your price in large and **You save ₹…**.
+- **What's on the label:** switches for shop name, item name, MRP, your price, you save, barcode, the number under the barcode, unit (for Kg, Ltr and the like) and a packed-on date.
+- **Barcode:** the item's barcode in Bahi (see Barcodes). **Give barcodes** gives every picked item without one a new 12-digit code starting with 2 (the range shops use for their own codes, so it never clashes with a maker's barcode); scanning it in Bahi then finds the item. Barcodes print as Code 128, which every scanner reads.
+- **Label size:** label printer rolls (50 × 25, 38 × 25, 50 × 30 mm, or two 38 × 25 mm across) or A4 label sheets (65, 24 or 14 labels a sheet). For a sheet already partly used, say how many labels are gone and printing starts after them.
+- **Print labels** opens the PDF to print. On a label printer, set the paper size to the label size and the scale to 100% (Actual size).
+
+## Supplier schemes
+
+**Purchase → Supplier schemes** (or Reports → Supplier Schemes). Companies and distributors often give a target for a period: "buy 500 bags between April and June and get ₹10 a bag back", or "purchases over ₹10 lakh this quarter earn 1%". Add the scheme once (owner); Bahi counts the purchases in Tally and keeps the score.
+
+- **A scheme:** name, supplier (or any supplier), dates, the items (pick stock groups or items; none means everything from that supplier), whether the target is in **quantity** or **purchase value** (before GST), and one or more **levels**: a target and its reward, **per unit** (₹10 a bag), **% of purchase** or a **fixed amount**. Debit notes (returns) are taken off unless you switch that off. Add the scheme's terms as a note.
+- **The scheme's screen:** how much you've bought, the reward earned so far, what's left for the next level, the days left and how much a day that needs, where you'd end up at the pace so far, each level with its reward, and every purchase counted (tap one for the voucher).
+- **Claim:** mark it claimed from the supplier, then received with the amount, date and a note (for example the supplier's credit note number).
+- **Home** reminds you when a running scheme ends within 15 days and the next level isn't reached yet: "190 Kg more to buy in 7 days for ₹10,800".
+- For quantity targets, items in different units can't be added together: the unit bought most counts (the screen shows "mixed units" and the other units separately).
+
+## Licenses and renewals
+
+**Settings → Licenses and renewals** (also in the computer menu), owner only, for the whole business: GST registration, FSSAI license, shop and establishment, trade license, weights and measures stamping, fire NOC, pollution consent, drug license, digital signature (DSC), vehicle insurance, fitness, PUC and permit, shop or stock insurance, rent agreement, professional tax, trademark, or anything else.
+
+- **Each one:** name, number, issued by, issued and expiry dates (none if it never expires), how many days before to remind you (30 by default), how long a renewal lasts (to fill in the next expiry), the fee, the company it belongs to (optional) and a note (for example where to renew it).
+- **Documents:** add photos or PDFs of the certificate or policy (up to 12 each); open them any time to show or send.
+- **Renewed:** press it when you renew; the new expiry is filled in from the renewal period (change it if needed), with the fee and a note. The old expiry goes into the renewal history.
+- **Reminders:** Home shows what's expired or due within its reminder days. With Telegram set up (Settings → Telegram), Bahi also sends a message when one first comes due, a week before, the day before, on the day and once after it expires (between 9 am and 9 pm).
 
 ## New stock items
 
