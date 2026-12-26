@@ -2,6 +2,18 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.23 (26 December 2026)
+
+**A calmer look that works the same on every screen size.**
+
+- **New look everywhere.** White cards on a light grey background, one green for buttons and links, red only for what you owe or what's overdue, amber only for warnings. The balance cards on a ledger and on Receivables are white now, with the amount itself in green or red, instead of big coloured slabs. Row buttons (WhatsApp, PDF, ledger) are quiet grey icons. One style for chips and one for tabs.
+- **Type that comes with the app.** Bahi now carries its own font (Inter) instead of loading one from Google, so it looks the same on every phone and computer, with or without internet. Numbers line up in columns.
+- **Warnings rebuilt.** The big yellow "Data as of" box at the top is gone. Under the company name is one small line, "Synced today, 4:19 pm", with a green dot, or amber when Tally hasn't synced for a while or the Tally computer can't be reached. Tap the company name for the details, **Get fresh figures**, **Sync check** and switching company.
+- **Home: one "Needs attention" list.** The red "Sync pending" bar and the stack of coloured reminder banners (customers to remind, licenses and renewals, supplier schemes, festival greetings, "Bahi has been updated") are now rows in one card. It hides itself when there's nothing. Above it, a card with To receive, To pay, sales this month, cash and bank. The computer dashboard's own list is now called **Worth a look**.
+- **Amounts written one way.** Always ₹ with Indian commas. Whole rupees in lists, cards and totals; paise in voucher details, ledger statements and accounting reports; lakh and crore (₹56.85 L) only on small summary tiles. Zero is ₹0, and Dr/Cr is the same small word after the amount everywhere. Before, the same balance could show as "12,08,782", "₹12,08,782", "₹12.09 L" or "₹12,08,781.62".
+- **New bottom bar on phones and tablets:** Home, Ledgers, a round green **New** in the middle (it replaces the floating Create Entries button that used to cover lists), Collect and **More**, which slides in the full menu with Vouchers, Items, Reports and everything else. If you can't make entries, the middle button opens Items.
+- **Tablets and big screens.** The computer layout (dark menu on the left) now starts at 900 pixels, so a tablet turned sideways gets it too; on wide screens the content is centred instead of hugging the left edge. Tablets held upright get a wider single column with the phone's bottom bar.
+- **Fixed:** on small phones (320 and 360 pixels wide) the ledger's Statement / Pending bills / Interest / Timeline tabs ran off the screen; they now scroll sideways. The ledger's debit and credit no longer break in the middle of a number. A blank white bar on the ledger's balance card is gone. "1 days ago" now says "1 day ago".
 ## 5.0.22 (25 December 2026)
 
 - **Barcode and price labels** (Items → Barcode labels): pick items and how many labels each, and print the item name, MRP (struck through when you sell for less), your price, "You save ₹…", the barcode and its number, and optionally the unit and a packed-on date. Label printer rolls (50 × 25, 38 × 25, 50 × 30 mm, or two across) or A4 sheets of 65, 24 or 14 labels, starting after the labels already used. MRPs you type are remembered; prices start at the last selling rate in Tally. Items without a barcode can be given one (a 12-digit shop code starting with 2) that scanning in Bahi then finds.

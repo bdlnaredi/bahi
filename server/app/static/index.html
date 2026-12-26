@@ -23,9 +23,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -53,11 +51,13 @@
 <button id="fab" class="fab" type="button" hidden><span class="plus">+</span><span><span class="t1">Create</span><br><span class="t2">Entries</span></span></button>
 <nav id="tabs" aria-label="Sections">
   <a href="#/" data-tab="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home</a>
-  <a href="#/vouchers" data-tab="vouchers"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6 M9 16h3"/></svg>Vouchers</a>
-  <a href="#/dues" data-tab="dues"><svg viewBox="0 0 24 24"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M4 7l11-3v3 M15 13h5"/></svg>Collect</a>
   <a href="#/parties" data-tab="parties"><svg viewBox="0 0 24 24"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5 M16 4.5a3.5 3.5 0 0 1 0 6.5 M18 14.8c1.8.7 3 2.5 3 5.2"/></svg>Ledgers</a>
-  <a href="#/stock" data-tab="stock"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8"/></svg>Items</a>
-  <a href="#/reports" data-tab="reports"><svg viewBox="0 0 24 24"><path d="M5 20V10 M10 20V4 M15 20v-7 M20 20V8"/></svg>Reports</a>
+  <button type="button" id="tabnew" class="tabnew" aria-label="Create entry"><svg viewBox="0 0 24 24"><path d="M12 5v14 M5 12h14"/></svg><span>New</span></button>
+  <a href="#/dues" data-tab="dues"><svg viewBox="0 0 24 24"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z M4 7l11-3v3 M15 13h5"/></svg>Collect</a>
+  <a class="tabx" href="#/vouchers" data-tab="vouchers"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6 M9 16h3"/></svg>Vouchers</a>
+  <a class="tabx" href="#/stock" data-tab="stock"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8"/></svg>Items</a>
+  <a class="tabx" href="#/reports" data-tab="reports"><svg viewBox="0 0 24 24"><path d="M5 20V10 M10 20V4 M15 20v-7 M20 20V8"/></svg>Reports</a>
+  <button type="button" id="tabmore" class="tabmore"><svg viewBox="0 0 24 24"><path d="M4 7h16 M4 12h16 M4 17h16"/></svg>More</button>
   <div class="wide-only navhead">Reports</div>
   <a class="wide-only" href="#/dash" data-route="dash" data-need="accounts"><svg viewBox="0 0 24 24"><path d="M5 20V10 M10 20V4 M15 20v-7 M20 20V8"/></svg>Analysis</a>
   <a class="wide-only" href="#/daybook" data-route="daybook" data-need="vouchers"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z M9 9h6 M9 13h6"/></svg>Day Book</a>

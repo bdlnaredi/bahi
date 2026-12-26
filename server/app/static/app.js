@@ -21,6 +21,7 @@ const CREATE = () => [["quote", "Quotation", "#/quote/new", can("e_sales") || ca
   .map(([k, l, href, ok]) => [k, l, href || `#/new/${k}`, ok === undefined ? !!ENTRY[k] && can(ENTRY[k][1]) : ok]).filter((x) => x[3]);
 const entryKinds = () => Object.keys(ENTRY).filter((k) => can(ENTRY[k][1]));
 function applyTabs() {
+  const tn = $("#tabnew"); if (tn) { const mk = entryKinds().length > 0; tn.classList.toggle("asitems", !mk); tn.querySelector("span").textContent = mk ? "New" : "Items"; tn.hidden = !mk && !can("stock"); }
   const show = { home: true, sales: can("sales"), parties: canLedgers(), vouchers: can("vouchers"), dues: can("dues"), stock: can("stock"), reports: true };
   document.querySelectorAll("#tabs a[data-tab]").forEach((a) => a.hidden = !show[a.dataset.tab]);
   document.querySelectorAll("#tabs a[data-need]").forEach((a) => a.hidden = !a.dataset.need.split(" ").some((p) => p === "owner" ? S.me.owner : can(p)));
@@ -88,9 +89,9 @@ function short(n) {
 /* debit-positive amount -> "1,234.00 Dr" */
 function drcr(n, opts = {}) {
   const v = Math.round((n || 0) * 100) / 100;
-  if (Math.abs(v) < 0.005) return `<span class="amt">${opts.short ? "₹0" : "0.00"}</span>`;
+  if (Math.abs(v) < 0.005) return `<span class="amt">${opts.short ? "₹0" : "₹0.00"}</span>`;
   const side = v > 0 ? "Dr" : "Cr";
-  return `<span class="amt ${side.toLowerCase()}">${opts.short ? short(Math.abs(v)) : nf2.format(Math.abs(v))}<span class="side">${side}</span></span>`;
+  return `<span class="amt ${side.toLowerCase()}">${opts.short ? short(Math.abs(v)) : rupees(v)}<span class="side">${side}</span></span>`;
 }
 const XL = '<svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z M14 3v5h5 M8 12l5 6 M13 12l-5 6"/></svg>';
 function excelBtn(what, params = {}) {
@@ -103,7 +104,7 @@ const APP_RE = /\s*\(entered on phone by ([^,)]+)(?:, Bahi #\d+)?\)\s*/i;
 function appBy(v) { const m = APP_RE.exec((v && v.narration) || ""); return m ? (m[1] === "owner" ? "Owner" : m[1]) : null; }
 function appBadge(v) { const by = appBy(v); return by ? `<span class="badge appb" title="Made in the Bahi app by ${h(by)}">App</span>` : ""; }
 function cleanNarr(n) { return String(n || "").replace(APP_RE, " ").trim(); }
-function money(n, cls = "") { return `<span class="amt ${cls}">${nf2.format(n || 0)}</span>`; }
+function money(n, cls = "") { return `<span class="amt ${cls}">${(n || 0) < 0 ? "−" : ""}${rupees(n)}</span>`; }
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function fdate(iso) { if (!iso) return ""; const [y, m, d] = iso.split("-"); return `${+d} ${MON[+m - 1]} ${y}`; }
 function ago(ts) {
@@ -112,7 +113,7 @@ function ago(ts) {
   if (s < 90) return "just now";
   if (s < 3600) return Math.round(s / 60) + " min ago";
   if (s < 86400) return Math.round(s / 3600) + " hr ago";
-  return Math.round(s / 86400) + " days ago";
+  const d = Math.round(s / 86400); return d === 1 ? "1 day ago" : d + " days ago";
 }
 function daysSince(iso) { if (!iso) return null; return Math.floor((Date.now() - new Date(iso + "T00:00:00")) / 864e5); }
 function qty(q, unit) { return `${nfq.format(q || 0)} ${h(unit || "")}`.trim(); }
@@ -299,6 +300,16 @@ async function loadCompanies() {
 
 /* "15 Nov 2026, 11:42 am": the moment the figures on screen were last confirmed against Tally */
 const asOf = (t) => new Date(t * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }).replace(/\b(am|pm)\b/i, (m) => m.toLowerCase());
+/* "today, 4:19 pm" / "yesterday, 4:19 pm" / "12 Dec, 4:19 pm" */
+function syncWhen(ts) {
+  if (!ts) return "never";
+  const d = new Date(ts * 1000), now = new Date();
+  const t = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }).toLowerCase();
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 864e5);
+  if (Date.now() / 1000 - ts < 90) return "just now";
+  return `${diff === 0 ? "today" : diff === 1 ? "yesterday" : `${d.getDate()} ${MON[d.getMonth()]}`}, ${t}`;
+}
 function renderCover() {
   const c = S.companies.find((x) => x.id === S.cid);
   $("#company").textContent = c ? c.name : "Bahi";
@@ -319,7 +330,8 @@ function renderCover() {
   else if (S.sync.mode === "manual") { dot = "off"; line = "Manual sync: tap ⟳ for fresh figures"; }
   else if (online) line = `Tally connected, checked ${ago(c.last_seen)}`;
   else { dot = "off"; line = `Tally PC not reachable since ${ago(c.last_seen)}`; }
-  $("#company").insertAdjacentHTML("beforeend", `<span class="syncmini${old ? " old" : ""}">${run ? "Syncing now" : `Synced ${ago(at)}`}</span>`);
+  const tone = run ? "busy" : (old || dot === "off") ? "old" : "";
+  $("#company").insertAdjacentHTML("beforeend", `<span class="syncmini ${tone}" role="status">${run ? "Syncing from Tally now" : `Synced ${syncWhen(at)}`}</span>`);
   st.innerHTML = `<div class="asof${old ? " old" : ""}" role="status">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
       <div><div class="asof-t">Data as of <b>${asOf(at)}</b>${old ? ` <span class="asof-age">(${ago(at)})</span>` : ""}</div>
@@ -570,6 +582,20 @@ async function homePending() {
   draw();
 }
 
+/* The calm money card at the top of Home: what you'll get, what you owe, today */
+function homeHero(d) {
+  const cell = (label, v, href, cls = "") => `<a class="hcell ${cls}" href="${href}"><span class="hl">${label}</span><span class="hv">${rupees(Math.abs(v || 0), false)}</span></a>`;
+  return `<section class="mhero">
+    <div class="hgrid">
+      ${cell("To receive", d.receivable, "#/dues/receivable", "in")}
+      ${cell("To pay", d.payable, "#/dues/payable", "out")}
+    </div>
+    <div class="hgrid3">
+      ${cell(S.period ? "Sales" : "Sales this month", S.period ? d.sales : d.sales_month, "#/sales")}
+      ${cell("Cash", d.cash, `#/group/${enc("Cash-in-Hand")}`)}
+      ${cell("Bank", d.bank_total, `#/group/${enc("Bank Accounts")}`)}
+    </div></section>`;
+}
 function homeDraw(d, early) {
   const thisMonth = new Date().toISOString().slice(0, 7);
   const scroll = window.scrollY;
@@ -580,10 +606,11 @@ function homeDraw(d, early) {
     .filter(([k]) => k === "quote" ? can("sales") || S.me.owner : entryKinds().includes(k));
   const reps = [["#/daybook", "Day Book"], ["#/parties", "Ledger report"], ["#/analysis", "Top customers"], ["#/pl", "Profit & Loss"], ["#/vouchers", "My vouchers", "app"],
     ["#/bs", "Balance Sheet"], ["#/lost", "Inactive customers"], ["#/cashbook", "Cash and bank"], ["#/sales", "Sales by day"]];
-  view.innerHTML = `${days !== null && days >= 1 ? `<div class="warnbar"><span>⚠️</span><span style="flex:1">Sync pending since ${days} day${days === 1 ? "" : "s"}</span><a class="btn" style="min-height:34px;padding:4px 12px" href="#/check">Check</a></div>` : ""}
+  const syncRow = days !== null && days >= 1 ? `<a class="newver remind attnsync" href="#/check"><span class="nv-i">⟳</span><span><b>Tally not synced for ${days} day${days === 1 ? "" : "s"}.</b> Figures may be old. Open the computer that runs the sync, or tap to check</span><span class="chev"></span></a>` : "";
+  view.innerHTML = `${homeHero(d)}
   <div class="qtiles">${qtile("#/einvoice", "eway", "eWay", 0, 'id="qewb"')}${qtile("#/einvoice", "einv", "eInvoice", 0, 'id="qirn"')}
     ${qtile("#/vouchers", "mine", "My Vouchers", 0, 'data-mine="1"')}${qtile("#/gstr3b", "gst", "GST")}${qtile("#/cheques", "cheque", "Cheques")}${qtile("#/brs", "brs", "Bank reco")}</div>
-  ${updatedCard()}<div id="crmhome"></div><div id="remhome"></div><div id="stmthome"></div><div id="tgthome"></div>
+  <section class="attn" id="attn"><div class="attnhead">Needs attention</div>${syncRow}<div id="remhome"></div><div id="stmthome"></div><div id="crmhome"></div>${updatedCard()}</section><div id="tgthome"></div>
   <div id="deskhome" class="deskgrid"></div>
   <section class="page summary deskold">
     <div class="block-title">Summary</div>
@@ -1870,14 +1897,14 @@ async function vLedger(name) {
     <div class="crumbs"><a href="#/group/${enc(L.parent)}">${h(L.parent)}</a></div>
     <h1 class="title">${h(L.name)}</h1>
     ${L.gstin || L.mobile || L.phone ? `<p class="subtitle">${[L.gstin ? "GSTIN " + h(L.gstin) : "", h(L.mobile || L.phone || "")].filter(Boolean).join(" · ")}</p>` : ""}
-    ${d.difference ? `<p class="note od" style="border:0">Tally's closing on ${fdate(d.to)} is ${nf2.format(Math.abs(d.tally_closing))} ${d.tally_closing < 0 ? "Cr" : "Dr"}; the entries listed here add up to ${nf2.format(Math.abs(d.entries_total))} ${d.entries_total < 0 ? "Cr" : "Dr"}. The difference, ${nf2.format(Math.abs(d.difference))}, is entries in Tally that haven't reached Bahi yet; nothing has been adjusted. Bahi fetches them again by itself. <a href="#/check">Sync check</a></p>` : ""}
+    ${d.difference ? `<p class="note od" style="border:0">Tally's closing on ${fdate(d.to)} is ${rupees(d.tally_closing)} ${d.tally_closing < 0 ? "Cr" : "Dr"}; the entries listed here add up to ${rupees(d.entries_total)} ${d.entries_total < 0 ? "Cr" : "Dr"}. The difference, ${nf2.format(Math.abs(d.difference))}, is entries in Tally that haven't reached Bahi yet; nothing has been adjusted. Bahi fetches them again by itself. <a href="#/check">Sync check</a></p>` : ""}
     <section class="bold balcard ${tone}">
-      <div class="label">${word} <span class="asof">on ${fdate(d.to > iso(new Date()) ? iso(new Date()) : d.to)}</span></div>
+      <div class="label">${word} <span class="balasof">on ${fdate(d.to > iso(new Date()) ? iso(new Date()) : d.to)}</span></div>
       <div class="big">${rupees(cl)}<span class="side">${cl > 0.005 ? "Dr" : cl < -0.005 ? "Cr" : ""}</span></div>
       <div class="mini3">
         <div><span>Opening</span>${drcr(d.opening)}</div>
-        <div><span>${flip ? "Money in" : "Debit"}</span><b>${nf2.format(d.debit || 0)}</b></div>
-        <div><span>${flip ? "Money out" : "Credit"}</span><b>${nf2.format(d.credit || 0)}</b></div>
+        <div><span>${flip ? "Money in" : "Debit"}</span><b>${rupees(d.debit || 0)}</b></div>
+        <div><span>${flip ? "Money out" : "Credit"}</span><b>${rupees(d.credit || 0)}</b></div>
       </div>
       ${overdue.length ? `<div class="odline">${overdue.length} bill${overdue.length === 1 ? "" : "s"} overdue${d.interest > 0.5 ? `, interest ${rupees(d.interest, false)}` : ""}</div>` : ""}
     </section>
@@ -1906,7 +1933,7 @@ async function vLedger(name) {
           const dr = g.items.reduce((t, e) => t + (e.amount > 0 ? e.amount : 0), 0), cr = g.items.reduce((t, e) => t + (e.amount < 0 ? -e.amount : 0), 0);
           return `<button class="entry grp" data-g="${i}" aria-expanded="false">
               <span class="d">${g.items.length} entr${g.items.length === 1 ? "y" : "ies"}</span>
-              <span class="p">${h(bucketLabel(g.key, grain, d.from, d.to))}</span><span class="gdc">${dr ? `<span class="gdr">Dr ${nf2.format(dr)}</span>` : ""}${cr ? `<span class="crt">Cr ${nf2.format(cr)}</span>` : ""}</span>
+              <span class="p">${h(bucketLabel(g.key, grain, d.from, d.to))}</span><span class="gdc">${dr ? `<span class="gdr">${rupees(dr)} Dr</span>` : ""}${cr ? `<span class="crt">${rupees(cr)} Cr</span>` : ""}</span>
               <span class="v">tap to see the entries</span><span class="bal">Bal ${drcr(g.items[g.items.length - 1].balance)}</span></button>
             <div class="gitems" id="g${i}" hidden>${g.items.map(entryRow).join("")}</div>`; }).join("")}
       <div class="closing"><span>Closing balance</span>${drcr(d.closing)}</div>
@@ -2069,7 +2096,7 @@ async function vDues(kind) {
     const q = (S.cq || "").toLowerCase();
     if (S.cmode === "l") {
       $("#cchips").innerHTML = `<button class="chip" id="csort" aria-label="Sort">⇅ ${{ amt: "Amount", old: "Oldest", name: "Name" }[S.csort]}</button>` +
-        AGES.map(([k, l]) => `<button class="chip ${S.cage === k ? "on" : ""}" data-age="${k}">${l} <span class="cnt">${short(sumAge(k)).replace("₹", "")}</span></button>`).join("");
+        AGES.map(([k, l]) => `<button class="chip ${S.cage === k ? "on" : ""}" data-age="${k}">${l} <span class="cnt">${short(sumAge(k))}</span></button>`).join("");
       let ps = d.parties.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (S.cage === "all" || p.bills.some((b) => b.amount > 0 && bucketOf(b.age) === S.cage)));
       ps = ps.slice().sort((x, y) => S.csort === "name" ? x.name.localeCompare(y.name) : S.csort === "old" ? (y.oldest_days || 0) - (x.oldest_days || 0) : y.amount - x.amount);
       $("#clist").innerHTML = ps.map((p) => {
@@ -2077,21 +2104,21 @@ async function vDues(kind) {
         const ag = (k) => p.bills.filter((b) => b.amount > 0 && bucketOf(b.age) === k).reduce((a, b) => a + b.amount, 0);
         const ph = digits(p.mobile || p.phone);
         const text = reminderText(p.name, co, p.amount, od, p.interest, d.interest_rate);
-        return `<div class="pcard"><div class="top"><a class="nm" href="#/ledger/${enc(p.name)}">${h(p.name)}</a><span class="amt">${nf0.format(p.amount)}</span></div>
-          <div class="sub"><span>${cd ? `${cd} day credit` : "No credit period"}</span>${p.overdue_amount > 0.5 ? `<span>Overdue <span class="od">${nf0.format(p.overdue_amount)}</span></span>` : "<span>Not overdue</span>"}</div>
-          <div class="bot"><div class="ages"><div>30-60<b>${short(ag("a60")).replace("₹", "")}</b></div><div>60+<b>${short(ag("a60p")).replace("₹", "")}</b></div></div>
+        return `<div class="pcard"><div class="top"><a class="nm" href="#/ledger/${enc(p.name)}">${h(p.name)}</a><span class="amt">${rupees(p.amount, false)}</span></div>
+          <div class="sub"><span>${cd ? `${cd} day credit` : "No credit period"}</span>${p.overdue_amount > 0.5 ? `<span>Overdue <span class="od">${rupees(p.overdue_amount, false)}</span></span>` : "<span>Not overdue</span>"}</div>
+          <div class="bot"><div class="ages"><div>30-60<b>${short(ag("a60"))}</b></div><div>60+<b>${short(ag("a60p"))}</b></div></div>
           ${rec ? `<a class="rmd" data-wa-party="${h(p.name)}" data-wa-pay="1" data-remind="${h(p.name)}" href="https://wa.me/${ph}?text=${enc(text)}" target="_blank" rel="noopener">${RICON.bell}Remind</a>` : ""}
           ${ledActs(p.name)}</div></div>`;
       }).join("") || `<div class="empty">${rec ? "Nobody owes you money here." : "You don't owe anyone here."}</div>`;
     } else {
       const counts = { all: allBills.filter((b) => b.amount > 0), over: [], due: [], nodate: [] };
       counts.all.forEach((b) => counts[bst(b)].push(b));
-      const tot = (l) => short(l.reduce((a, b) => a + b.amount, 0)).replace("₹", "");
+      const tot = (l) => short(l.reduce((a, b) => a + b.amount, 0));
       $("#cchips").innerHTML = [["all", "All"], ["over", "Overdue"], ["due", "Not due yet"], ["nodate", "No due date"]].filter(([k]) => k === "all" || counts[k].length)
         .map(([k, l]) => `<button class="chip ${S.cbill === k ? "on" : ""}" data-bill="${k}">${l} <span class="cnt">${tot(counts[k])}</span></button>`).join("");
       const list = (S.cbill === "all" ? counts.all : counts[S.cbill] || []).filter((b) => !q || (b.party + " " + b.ref).toLowerCase().includes(q))
         .sort((x, y) => (y.overdue || 0) - (x.overdue || 0) || y.amount - x.amount);
-      $("#clist").innerHTML = list.slice(0, 400).map((b) => `<div class="pcard"><div class="top"><a class="nm" href="#/ledger/${enc(b.party)}">${h(b.party)}</a><span class="amt">${nf0.format(b.amount)}</span></div>
+      $("#clist").innerHTML = list.slice(0, 400).map((b) => `<div class="pcard"><div class="top"><a class="nm" href="#/ledger/${enc(b.party)}">${h(b.party)}</a><span class="amt">${rupees(b.amount, false)}</span></div>
           <div class="sub"><span>#${h(b.ref)}${b.date ? ` · ${fdate(b.date)}` : ""}</span></div>
           <div class="bot"><div class="ages"><div style="font-size:13.5px">${b.due ? `Due ${fdate(b.due).slice(0, -5)}` : "No due date"}</div>
             <div><span class="billst ${b.overdue > 0 ? "" : "ok"}">${b.overdue > 0 ? `Overdue ${b.overdue} day${b.overdue === 1 ? "" : "s"}` : b.due ? "Not due yet" : `${b.age ?? ""}${b.age !== null && b.age !== undefined ? " days old" : ""}`}</span></div></div>
@@ -5434,7 +5461,7 @@ function homeCRM() {
    On a computer: a dark menu down the left with groups that open and close, a top bar with the company, the last
    sync, a search box and your account, and table screens: registers (Sales, Receipt, Purchase ...), Parties,
    Receivables and Payables, and the dashboard cards on Home. Phones keep their own layout. */
-const WIDE_MQ = "(min-width: 1000px) and (pointer: fine), (min-width: 1100px)";
+const WIDE_MQ = "(min-width: 900px)";
 const isWide = () => matchMedia(WIDE_MQ).matches;
 const SICON = { dash: "M4 4h7v7H4z M13 4h7v4h-7z M13 10h7v10h-7z M4 13h7v7H4z", sales: "M7 3h10v18l-2.5-1.5L12 21l-2.5-1.5L7 21z M10 8h4 M10 12h4",
   purchase: "M4 6h16l-2 9H6z M6 6L5 3H2 M8 20a1 1 0 1 0 0-.1 M17 20a1 1 0 1 0 0-.1", bank: "M4 10h16 M6 10v7 M10 10v7 M14 10v7 M18 10v7 M3 20h18 M12 3l9 5H3z",
@@ -5708,7 +5735,7 @@ function deskDraw(d) {
       <a href="#/cashbook"><span>Cash</span><b>${short(s.cash)}</b></a><a href="#/cashbook"><span>Bank</span><b>${short(s.bank)}</b></a>
       <a href="#/stock"><span>Inventory</span><b>${short(s.inventory)}</b></a><a href="#/outs/receivable"><span>Receivables</span><b>${short(s.receivable)}</b></a>
       <a href="#/outs/payable"><span>Payables</span><b>${short(s.payable)}</b></a></div></section>
-    <section class="page dcard datt"><div class="dct">Need attention</div>
+    <section class="page dcard datt"><div class="dct">Worth a look</div>
       <a class="drow" href="#/lost"><span>Inactive customers</span><span class="dmeta">stopped buying</span><b>${a.inactive_customers}</b></a>
       <a class="drow" href="#/analysis/slow"><span>Inactive stock</span><span class="dmeta">no movement in 90 days${a.idle_value ? ` · ${short(a.idle_value)}` : ""}</span><b>${a.inactive_stock}</b></a>
       <a class="drow" href="#/outs/receivable/nomobile"><span>Payment reminders</span><span class="dmeta">customers who owe, mobile missing</span><b>${a.no_mobile}</b></a>
@@ -6109,8 +6136,8 @@ async function route() {
       default: await vHome();
     }
     wireEntryBar();
-    $("#fab").hidden = !(["", "vouchers", "parties", "stock", "ledger"].includes(parts[0] || "") && entryKinds().length);
-    document.body.classList.toggle("hasfab", !$("#fab").hidden);
+    $("#fab").hidden = true;   /* the + now lives in the bottom bar */
+    document.body.classList.remove("hasfab", "sidedrawer");
     $("#offline").hidden = !offlineSeen;
     if (!S.keepScroll) window.scrollTo(0, 0);
     S.keepScroll = false;
@@ -6118,10 +6145,13 @@ async function route() {
 }
 
 function pickCompany() {
-  if (S.companies.length < 2) return;
   const dlg = $("#sheet");
-  dlg.innerHTML = `<h3>Choose company</h3>${S.companies.map((c) => `<button class="row" data-id="${c.id}"><div class="main name">${h(c.name)}</div>${c.id === S.cid ? "<span>✓</span>" : ""}</button>`).join("")}
-    <div class="actions" style="padding-top:12px"><button class="btn" id="dclose">Close</button></div>`;
+  const many = S.companies.length > 1;
+  dlg.innerHTML = `<h3>${many ? "Company and sync" : "Sync with Tally"}</h3><div class="syncsheet">${$("#status").innerHTML || ""}</div>
+    ${many ? `<div class="block-title" style="padding:12px 16px 4px">Companies</div>${S.companies.map((c) => `<button class="row" data-id="${c.id}"><div class="main name">${h(c.name)}</div>${c.id === S.cid ? "<span>✓</span>" : ""}</button>`).join("")}` : ""}
+    <div class="actions" style="padding-top:12px"><button class="btn primary" id="dsync">⟳ Get fresh figures</button>${S.me && S.me.owner ? '<a class="btn" href="#/check" id="dcheck">Sync check</a>' : ""}<button class="btn" id="dclose">Close</button></div>`;
+  $("#dsync").onclick = () => { dlg.close(); $("#refresh").click(); };
+  if ($("#dcheck")) $("#dcheck").onclick = () => dlg.close();
   dlg.querySelectorAll("[data-id]").forEach((b) => b.onclick = () => {
     S.cid = Number(b.dataset.id); try { localStorage.setItem("cid", S.cid); } catch (e) {}
     dlg.close(); renderCover(); route();
@@ -6147,6 +6177,10 @@ window.addEventListener("online", () => flushOutbox());
 try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
 window.addEventListener("hashchange", route);
 $("#fab").onclick = openEntryChooser;
+$("#tabnew").onclick = () => entryKinds().length ? openEntryChooser() : (location.hash = "#/stock");
+/* "More" on phones and tablets: the same full menu the computer layout shows, as a drawer */
+$("#tabmore").onclick = () => document.body.classList.toggle("sidedrawer");
+$("#side").addEventListener("click", (e) => { if (e.target === $("#side") || e.target.closest("a, .sidecreate")) document.body.classList.remove("sidedrawer"); });
 $("#back").onclick = () => history.length > 1 ? history.back() : (location.hash = "#/");
 /* the round button with your initial, top right: who is logged in, and Log out */
 async function logOut() {

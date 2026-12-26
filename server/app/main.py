@@ -68,7 +68,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.22"
+APP_VERSION = "5.0.23"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -415,6 +415,8 @@ class Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
         if full.endswith(".webmanifest"):
             ctype = "application/manifest+json"
+        elif full.endswith(".woff2"):
+            ctype = "font/woff2"
         with open(full, "rb") as f:
             data = f.read()
         self.send_response(200)
