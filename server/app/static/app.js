@@ -2945,7 +2945,7 @@ async function vVoucher(id) {
       to = (prompt(`Email address for ${V.party}? It's kept for their next receipts and invoices.`) || "").trim();
       if (!to) return;
       save = true;
-    } else if (!confirm(`Email this ${V.base === "Sales" ? "invoice" : "receipt"} to ${have.join(", ")}?`)) return;
+    } else if (!confirm(`Email this ${V.base === "Sales" ? "invoice" : "receipt"} to ${have.join(", ")}${d.email.sender ? `\nfrom ${d.email.sender}` : ""}?`)) return;
     vm.disabled = true;
     try {
       const r = await api(cpath("email_voucher"), { method: "POST", body: JSON.stringify({ vid: id, to, save }) });
@@ -3413,18 +3413,31 @@ async function wabotSection() {
   if (on) on.onchange = async () => { try { await post("/api/wabot", { on: on.checked }); toast(on.checked ? "The bot answers now." : "The bot is off."); wabotSection().catch(fail); } catch (err) { on.checked = !on.checked; toast(err.message); } };
 }
 
-/* receipts and invoices by email: the account they're sent from */
+/* receipts and invoices by email: the account they're sent from — a main one, and each company may have its own */
+let EMACC = "";
 async function emailSection() {
   const el = $("#emsec"); if (!el) return;
-  const d = await api("/api/email");
+  const all = await api("/api/email");
+  const own = EMACC ? all.accounts.find((a) => a.company === EMACC) : null;
+  if (EMACC && !own) EMACC = "";
+  const d = own ? { ...all, ...own, log: all.log } : all;     // the account being edited; the switches and log are shared
   const post = (b) => api("/api/email", { method: "POST", body: JSON.stringify(b) });
   const tick = (on, id, title, sub) => `<div class="intoggle" style="padding:12px 14px;border-bottom:1px solid var(--lk-line)"><div><b>${title}</b><div class="meta">${sub}</div></div>
-    <label class="switch"><input type="checkbox" id="${id}" ${on ? "checked" : ""} ${d.ready ? "" : "disabled"} aria-label="${title}"><span></span></label></div>`;
+    <label class="switch"><input type="checkbox" id="${id}" ${on ? "checked" : ""} ${all.ready ? "" : "disabled"} aria-label="${title}"><span></span></label></div>`;
   const when = (t) => new Date(t * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-  el.innerHTML = `<div class="block-title"><span>Email receipts and invoices</span><span>${d.ready ? (d.receipts || d.invoices ? "On" : "Ready") : "Not set up"}</span></div>
-    <div class="info">When a payment or a sales invoice reaches Bahi from Tally, the party gets an email with its PDF, the amount and their balance. The address is the one the customer gave on their customer link, or else the email in their Tally ledger. Customers can add, change or stop it on their link.${d.customers ? ` ${d.customers} customer${d.customers === 1 ? " has" : "s have"} given an address so far.` : ""}</div>
-    ${tick(d.receipts, "emrc", "Email receipts", d.receipts ? `Payments dated from ${fdate(d.since)} on` : "Each payment received, from the day you switch this on")}
-    ${tick(d.invoices, "eminv", "Email sales invoices", d.invoices ? `Invoices dated from ${fdate(d.inv_since)} on` : "Each sales invoice, from the day you switch this on")}
+  const sends = (a) => a.own ? (a.ready ? `Its own: ${h(a.user)}` : `<span class="od">Its own account isn't finished</span> · ${all.main_ready ? `uses the main account (${h(all.user)}) until then` : "no emails until then"}`)
+    : all.main_ready ? `Uses the main account (${h(all.user)})` : `<span class="od">No account yet: no emails</span>`;
+  const accRow = (key, name, meta) => `<button type="button" class="row emacc${EMACC === key ? " on" : ""}" data-acc="${h(key)}"><div class="main"><div class="name">${h(name)}</div><div class="meta">${meta}</div></div><span>${EMACC === key ? "✓" : "›"}</span></button>`;
+  el.innerHTML = `<div class="block-title"><span>Email receipts and invoices</span><span>${all.ready ? (all.receipts || all.invoices ? "On" : "Ready") : "Not set up"}</span></div>
+    <div class="info">When a payment or a sales invoice reaches Bahi from Tally, the party gets an email with its PDF, the amount and their balance. The address is the one the customer gave on their customer link, or else the email in their Tally ledger. Customers can add, change or stop it on their link.${all.customers ? ` ${all.customers} customer${all.customers === 1 ? " has" : "s have"} given an address so far.` : ""}</div>
+    ${tick(all.receipts, "emrc", "Email receipts", all.receipts ? `Payments dated from ${fdate(all.since)} on` : "Each payment received, from the day you switch this on")}
+    ${tick(all.invoices, "eminv", "Email sales invoices", all.invoices ? `Invoices dated from ${fdate(all.inv_since)} on` : "Each sales invoice, from the day you switch this on")}
+    <div class="block-title" style="padding-top:10px"><span>Sent from</span></div>
+    <div class="info" style="padding-top:0">Each company can send from its own Gmail, so customers of each business get mail from that business's address. A company without its own account uses the main account. Tap one to set it up.</div>
+    ${accRow("", "Main account", all.main_ready ? h(all.user) : "Not set up")}
+    ${all.accounts.map((a) => accRow(a.company, a.company, sends(a))).join("")}
+    <div class="block-title" style="padding-top:10px"><span>${EMACC ? h(EMACC) : "Main account"}</span></div>
+    ${EMACC && !own.own ? `<div class="info" style="padding-top:0">${all.main_ready ? `Its emails go out from the main account (${h(all.user)}) now.` : "There is no main account, so this company sends no emails now."} Fill this in to send them from its own email instead.</div>` : ""}
     <form class="form" id="emf" autocomplete="off">
       <label>Email service<select name="preset"><option value="">Choose…</option><option value="gmail" ${/gmail/.test(d.host) ? "selected" : ""}>Gmail</option><option value="outlook" ${/office365|outlook/.test(d.host) ? "selected" : ""}>Outlook / Microsoft 365</option><option value="zoho" ${/zoho/.test(d.host) ? "selected" : ""}>Zoho Mail</option><option value="yahoo" ${/yahoo/.test(d.host) ? "selected" : ""}>Yahoo</option><option value="other" ${d.host && !/gmail|office365|outlook|zoho|yahoo/.test(d.host) ? "selected" : ""}>Other (SMTP)</option></select></label>
       <div id="emother" ${d.host && !/gmail|office365|outlook|zoho|yahoo/.test(d.host) ? "" : "hidden"}>
@@ -3433,16 +3446,22 @@ async function emailSection() {
       <label>Email address it sends from<input name="user" type="email" value="${h(d.user)}" placeholder="yourshop@gmail.com" autocomplete="off"></label>
       <label>${/gmail/.test(d.host) || !d.host ? "App password" : "Password"}<input name="password" type="password" autocomplete="new-password" placeholder="${d.password_set ? "Saved (type to change)" : ""}"></label>
       <p class="hint" style="margin:0">For Gmail: turn on 2-Step Verification in your Google Account, then open <b>Security → App passwords</b>, make one called Bahi and paste its 16 letters here. Your normal Gmail password won't work.</p>
-      <div class="two"><label>Name customers see<input name="from_name" maxlength="100" value="${h(d.from_name)}" placeholder="${h(bizName())}"></label><label>Replies go to (optional)<input name="reply_to" type="email" value="${h(d.reply_to)}"></label></div>
-      <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button></div>
+      <div class="two"><label>Name customers see<input name="from_name" maxlength="100" value="${h(d.from_name)}" placeholder="${h(EMACC ? EMACC.replace(/[\s(\-–]*(FY\s*)?\d{4}\s*[-–/]\s*\d{2,4}\)?\s*$/i, "") : bizName())}"></label><label>Replies go to (optional)<input name="reply_to" type="email" value="${h(d.reply_to)}"></label></div>
+      <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save</button>${EMACC && own.own ? '<button class="btn" type="button" id="emmain">Use the main account instead</button>' : ""}</div>
       <div class="msg" id="emmsg" role="status"></div></form>
-    ${d.ready ? `<form class="form" id="emt" style="padding-top:0"><div class="two"><label>Send a test to<input name="to" type="email" placeholder="you@example.com" required></label><span style="align-self:end"><button class="btn" type="submit">Send test</button></span></div><div class="msg" id="emtmsg" role="status"></div></form>` : ""}
-    ${d.log.length ? `<div class="block-title" style="padding-top:4px">Recent emails</div>${d.log.slice(0, 12).map((x) => `<div class="row"><div class="main"><div class="name">${h(x.subject)}</div><div class="meta">${h(x.to)} · ${when(x.at)}${x.ok ? "" : ` · <span class="od">not sent: ${h(x.err)}</span>`}</div></div><span class="${x.ok ? "in" : "od"}">${x.ok ? "Sent" : "Failed"}</span></div>`).join("")}` : ""}`;
+    ${d.ready && (!EMACC || own.own) ? `<form class="form" id="emt" style="padding-top:0"><div class="two"><label>Send a test to<input name="to" type="email" placeholder="you@example.com" required></label><span style="align-self:end"><button class="btn" type="submit">Send test</button></span></div><div class="msg" id="emtmsg" role="status"></div></form>` : ""}
+    ${d.log.length ? `<div class="block-title" style="padding-top:4px">Recent emails</div>${d.log.slice(0, 12).map((x) => `<div class="row"><div class="main"><div class="name">${h(x.subject)}</div><div class="meta">${h(x.to)}${x.from ? ` · from ${h(x.from)}` : ""} · ${when(x.at)}${x.ok ? "" : ` · <span class="od">not sent: ${h(x.err)}</span>`}</div></div><span class="${x.ok ? "in" : "od"}">${x.ok ? "Sent" : "Failed"}</span></div>`).join("")}` : ""}`;
+  el.querySelectorAll(".emacc").forEach((b) => { b.onclick = () => { EMACC = b.dataset.acc; emailSection().then(() => $("#emf").scrollIntoView({ block: "nearest", behavior: "smooth" })).catch(fail); }; });
   const f = $("#emf");
+  if ($("#emmain")) $("#emmain").onclick = async () => {
+    if (!confirm(`${EMACC} will send from the main account${all.main_ready ? ` (${all.user})` : ""} and its own login is forgotten. Go ahead?`)) return;
+    try { await post({ company: EMACC, use_main: true }); toast("Done."); emailSection().catch(fail); } catch (err) { toast(err.message); }
+  };
   f.preset.onchange = () => { $("#emother").hidden = f.preset.value !== "other"; };
   f.onsubmit = async (e) => {
     e.preventDefault();
     const b = { user: f.user.value.trim(), from_name: f.from_name.value, reply_to: f.reply_to.value.trim(), origin: location.origin };
+    if (EMACC) b.company = EMACC;
     if (f.preset.value && f.preset.value !== "other") b.preset = f.preset.value;
     else if (f.preset.value === "other") Object.assign(b, { host: f.host.value.trim(), port: f.port.value, security: f.security.value });
     if (f.password.value) b.password = f.password.value;
@@ -3451,7 +3470,7 @@ async function emailSection() {
   const t = $("#emt");
   if (t) t.onsubmit = async (e) => {
     e.preventDefault(); $("#emtmsg").textContent = "Sending…";
-    try { await api("/api/email/test", { method: "POST", body: JSON.stringify({ to: t.to.value }) }); $("#emtmsg").textContent = "Sent. Check that inbox (and its spam folder)."; }
+    try { await api("/api/email/test", { method: "POST", body: JSON.stringify({ to: t.to.value, company: EMACC }) }); $("#emtmsg").textContent = "Sent. Check that inbox (and its spam folder)."; }
     catch (err) { $("#emtmsg").textContent = err.message; }
     emailSection().catch(() => {});
   };

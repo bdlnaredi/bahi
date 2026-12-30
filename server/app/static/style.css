@@ -1588,3 +1588,5 @@ body.deskon main[data-view="home"] > .mhero { display: none; }
 .mini3 b, .mini3 .amt { white-space: nowrap; overflow-wrap: normal; }
 @media (max-width: 380px) { .mini3 { grid-template-columns: 1fr 1fr; row-gap: 10px; } .mini3 > div:first-child { grid-column: 1 / -1; } }
 #tabs .tabnew:focus-visible, #tabs .tabmore:focus-visible { outline-offset: -3px; border-radius: 12px; }
+.emacc.on { background: var(--accent-soft); }
+.emacc.on > span { color: var(--cover); font-weight: 700; }

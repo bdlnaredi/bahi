@@ -2,6 +2,11 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.24 (30 December 2026)
+
+- **Each company can email from its own Gmail.** Settings → Email receipts and invoices now has a **Sent from** list: the **Main account**, and each company. Tap a company and give it its own address and app password, and its receipts and invoices go out from that address, with that business's name. A company without its own account uses the main account, as before, so nothing changes until you set one up. **Send test** tests the account you have open; **Use the main account instead** goes back.
+- If one company's password stops working, only that company's emails stop; the other companies keep sending. **Recent emails** now shows which address each email went from, and the **Email** button on a receipt or invoice says which address it will go from.
+- Backups now include the email settings, so the accounts don't have to be set up again after a restore.
 ## 5.0.23 (26 December 2026)
 
 **A calmer look that works the same on every screen size.**

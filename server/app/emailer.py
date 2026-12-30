@@ -1,6 +1,7 @@
 """Receipts and invoices by email. The owner gives Bahi an email account to send from (Gmail with an app password, or any mail
 service's SMTP details). When a new receipt from a party reaches Bahi, the party gets an email with the receipt PDF,
-the amount and their balance. A party's email address is the one they gave on their customer link, or else the one
+the amount and their balance. Each company can have its own account to send from (one Gmail per business); a company
+without one uses the main account. A party's email address is the one they gave on their customer link, or else the one
 in their Tally ledger. Nothing is ever sent to Tally."""
 import json
 import os
@@ -20,6 +21,7 @@ FILE = os.path.join(DATA_DIR, "email.json")
 PARTY_FILE = os.path.join(DATA_DIR, "party_emails.json")
 _lock = threading.Lock()
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$")
+ACCT = ("host", "port", "security", "user", "password", "from_name", "reply_to")
 PRESETS = {"gmail": ("smtp.gmail.com", 465, "ssl"), "outlook": ("smtp.office365.com", 587, "starttls"),
            "zoho": ("smtp.zoho.in", 465, "ssl"), "yahoo": ("smtp.mail.yahoo.com", 465, "ssl")}
 
@@ -57,52 +59,62 @@ def load():
     d.setdefault("log", [])
     d.setdefault("tries", {})
     d.setdefault("origin", "")         # the address Bahi is opened with, for links in emails
+    d.setdefault("accounts", {})       # company name -> its own account (same fields as the main one)
     return d
+
+
+def _blank():
+    return {"host": "", "port": 465, "security": "ssl", "user": "", "password": "", "from_name": "", "reply_to": ""}
+
+
+def account(company=None, d=None):
+    """The account a company's emails go out from: its own if it has a working one, else the main account."""
+    d = d or load()
+    own = d["accounts"].get(company) if company else None
+    if own and ready(own):
+        return {**_blank(), **own, "own": True}
+    return {**{k: d[k] for k in ACCT}, "own": False}
+
+
+def any_ready(d=None):
+    d = d or load()
+    return ready(d) or any(ready(a) for a in d["accounts"].values())
 
 
 def ready(d=None):
     d = d or load()
-    return bool(d["host"] and d["user"] and d["password"])
+    return bool(d.get("host") and d.get("user") and d.get("password"))
+
+
+def _pub_acct(a):
+    a = {**_blank(), **a}
+    return {"host": a["host"], "port": a["port"], "security": a["security"], "user": a["user"], "password_set": bool(a["password"]),
+            "from_name": a["from_name"], "reply_to": a["reply_to"], "ready": ready(a)}
 
 
 def public(d=None):
     d = d or load()
-    return {"host": d["host"], "port": d["port"], "security": d["security"], "user": d["user"],
+    names = [c["name"] for c in store.companies()]
+    return {"accounts": [{"company": n, "own": n in d["accounts"], **_pub_acct(d["accounts"].get(n, {}))} for n in names],
+            "main_ready": ready(d), "host": d["host"], "port": d["port"], "security": d["security"], "user": d["user"],
             "password_set": bool(d["password"]), "from_name": d["from_name"], "reply_to": d["reply_to"],
-            "receipts": d["receipts"], "since": d["since"], "invoices": d["invoices"], "inv_since": d["inv_since"], "ready": ready(d), "log": d["log"][-30:][::-1],
+            "receipts": d["receipts"], "since": d["since"], "invoices": d["invoices"], "inv_since": d["inv_since"], "ready": any_ready(d), "log": d["log"][-30:][::-1],
             "customers": sum(1 for x in _read(PARTY_FILE, {}).values() if x.get("email"))}
 
 
 def save(data):
     with _lock:
         d = load()
-        if data.get("preset") in PRESETS:
-            d["host"], d["port"], d["security"] = PRESETS[data["preset"]]
-        if "host" in data:
-            h = str(data["host"] or "").strip()
-            if h and not re.match(r"^[A-Za-z0-9.-]+$", h):
-                raise ValueError("That mail server name doesn't look right.")
-            d["host"] = h
-        if "port" in data:
-            p = int(data["port"] or 0)
-            if not 1 <= p <= 65535:
-                raise ValueError("The port is a number such as 465 or 587.")
-            d["port"] = p
-        if data.get("security") in ("ssl", "starttls"):
-            d["security"] = data["security"]
-        if "user" in data:
-            d["user"] = str(data["user"] or "").strip()[:200]
-        if data.get("password"):                      # empty keeps the saved one
-            d["password"] = str(data["password"]).replace(" ", "") if "gmail" in d["host"] else str(data["password"])
-        if data.get("forget_password"):
-            d["password"] = ""
-        if "from_name" in data:
-            d["from_name"] = re.sub(r"[\r\n<>\"]", "", str(data["from_name"] or ""))[:100]
-        if "reply_to" in data:
-            r = str(data["reply_to"] or "").strip()
-            if r and not EMAIL_RE.match(r):
-                raise ValueError("The reply-to address doesn't look like an email address.")
-            d["reply_to"] = r
+        co = str(data.get("company") or "")
+        if co:
+            if co not in [c["name"] for c in store.companies()]:
+                raise ValueError("That company isn't in Bahi.")
+            if data.get("use_main"):                  # back to the main account
+                d["accounts"].pop(co, None)
+            else:
+                d["accounts"][co] = _apply({**_blank(), **d["accounts"].get(co, {})}, data)
+        else:
+            _apply(d, data)
         if re.match(r"^https://[A-Za-z0-9.:-]+$", str(data.get("origin") or "")):
             d["origin"] = data["origin"]
         if "receipts" in data:
@@ -117,6 +129,38 @@ def save(data):
             d["invoices"] = on
         _write(FILE, d)
     return public()
+
+
+def _apply(d, data):
+    """Copy the account fields (server, login, names) from a form onto an account."""
+    if data.get("preset") in PRESETS:
+        d["host"], d["port"], d["security"] = PRESETS[data["preset"]]
+    if "host" in data:
+        h = str(data["host"] or "").strip()
+        if h and not re.match(r"^[A-Za-z0-9.-]+$", h):
+            raise ValueError("That mail server name doesn't look right.")
+        d["host"] = h
+    if "port" in data:
+        p = int(data["port"] or 0)
+        if not 1 <= p <= 65535:
+            raise ValueError("The port is a number such as 465 or 587.")
+        d["port"] = p
+    if data.get("security") in ("ssl", "starttls"):
+        d["security"] = data["security"]
+    if "user" in data:
+        d["user"] = str(data["user"] or "").strip()[:200]
+    if data.get("password"):                      # empty keeps the saved one
+        d["password"] = str(data["password"]).replace(" ", "") if "gmail" in d["host"] else str(data["password"])
+    if data.get("forget_password"):
+        d["password"] = ""
+    if "from_name" in data:
+        d["from_name"] = re.sub(r"[\r\n<>\"]", "", str(data["from_name"] or ""))[:100]
+    if "reply_to" in data:
+        r = str(data["reply_to"] or "").strip()
+        if r and not EMAIL_RE.match(r):
+            raise ValueError("The reply-to address doesn't look like an email address.")
+        d["reply_to"] = r
+    return d
 
 
 # ---------------------------------------------------------------- the party's address
@@ -167,12 +211,12 @@ def mask(e):
 
 
 # ---------------------------------------------------------------- sending
-def send(to, subject, text, html=None, attach=None, d=None):
-    d = d or load()
+def send(to, subject, text, html=None, attach=None, d=None, company=None, name=""):
+    d = account(company, d)
     if not ready(d):
-        raise RuntimeError("Email isn't set up yet (Settings, Email).")
+        raise RuntimeError(f"Email isn't set up yet for {company} (Settings, Email)." if company else "Email isn't set up yet (Settings, Email).")
     m = EmailMessage()
-    m["From"] = formataddr((d["from_name"] or "", d["user"]))
+    m["From"] = formataddr((d["from_name"] or name or "", d["user"]))
     m["To"] = ", ".join(to)
     m["Subject"] = subject
     m["Message-ID"] = make_msgid(domain=d["user"].split("@")[-1] or "bahi")
@@ -202,10 +246,12 @@ def send(to, subject, text, html=None, attach=None, d=None):
         raise RuntimeError(f"Couldn't send: {e}")
 
 
-def _log(to, subject, ok, err="", key=None):
+def _log(to, subject, ok, err="", key=None, company=None):
     with _lock:
         d = load()
-        d["log"] = (d["log"] + [{"at": time.time(), "to": ", ".join(to), "subject": subject, "ok": ok, "err": err[:200]}])[-60:]
+        frm = account(company, d)["user"]
+        d["log"] = (d["log"] + [{"at": time.time(), "to": ", ".join(to), "subject": subject, "ok": ok, "err": err[:200],
+                                 "from": frm, "company": company or ""}])[-60:]
         if key and ok:
             d["sent"][key] = time.time()
             # marks older than 120 days are dropped
@@ -278,7 +324,8 @@ def voucher_mail(cid, vid, to=None, origin=""):
         except Exception:
             pass
     data = pdf.voucher_pdf(v)
-    send(addrs, subject, text, html, (f"{'Invoice' if inv else 'Receipt'} {num or vid}.pdf".replace("/", "-"), data))
+    send(addrs, subject, text, html, (f"{'Invoice' if inv else 'Receipt'} {num or vid}.pdf".replace("/", "-"), data),
+         company=company, name=biz)
     return addrs, subject
 
 
@@ -286,9 +333,10 @@ def auto_send():
     """After a sync: email each new receipt and sales invoice to its party (each kind only if switched on, dated from
     the day it was switched on and within the last 3 days). Cancelled ones and those without an address are skipped."""
     d = load()
-    if not ready(d):
+    if not any_ready(d):
         return
     kinds = []
+    broken = set()                                  # companies whose account refused the login this round
     if d["receipts"] and d["since"]:
         kinds.append(("Receipt", d["since"]))
     if d["invoices"] and d["inv_since"]:
@@ -297,6 +345,8 @@ def auto_send():
     for base, start in kinds:
         since = max(start, (date.today() - timedelta(days=3)).isoformat())
         for co in store.companies():
+            if co["name"] in broken or not ready(account(co["name"], d)):
+                continue
             with store.conn() as c:
                 rows = [dict(r) for r in c.execute("""SELECT id, guid, number, party FROM voucher WHERE company_id=? AND base=?
                     AND posting=1 AND status='' AND date>=? AND party<>'' ORDER BY date, id""", (co["id"], base, since))]
@@ -309,10 +359,10 @@ def auto_send():
                     continue
                 try:
                     to, subj = voucher_mail(co["id"], v["id"])
-                    _log(to, subj, True, key=key)
+                    _log(to, subj, True, key=key, company=co["name"])
                     d["sent"][key] = time.time()
                 except Exception as e:
-                    _log(addrs, f"{'Invoice' if base == 'Sales' else 'Receipt'} {v['number']} to {v['party']}", False, str(e))
+                    _log(addrs, f"{'Invoice' if base == 'Sales' else 'Receipt'} {v['number']} to {v['party']}", False, str(e), company=co["name"])
                     with _lock:                     # three tries, then it's left for the owner to send by hand
                         d2 = load()
                         d2["tries"][key] = d2["tries"].get(key, 0) + 1
@@ -320,5 +370,6 @@ def auto_send():
                         _write(FILE, d2)
                     d["tries"][key] = d["tries"].get(key, 0) + 1
                     if "login" in str(e).lower() or "set up" in str(e):
-                        return                      # the account itself is wrong: stop, don't try every voucher
+                        broken.add(co["name"])      # this company's account is wrong: skip its other vouchers
+                        break
                 done += 1

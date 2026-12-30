@@ -68,7 +68,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.23"
+APP_VERSION = "5.0.24"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -540,7 +540,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({
                 "company": company, "party": party, "upi": bool(upi.get(company)),
                 "email": (lambda e: {"masked": emailer.mask(e[0][0]) if e[0] and e[1] == "link" else "",
-                                     "tally": bool(e[0]) and e[1] == "tally", "ready": emailer.ready()})(emailer.party_email(cid, company, party)),
+                                     "tally": bool(e[0]) and e[1] == "tally", "ready": emailer.ready(emailer.account(company))})(emailer.party_email(cid, company, party)),
                 "company_info": {k: ci.get(k) for k in ("address", "gstin", "state", "pincode", "email", "phone") if ci.get(k)},
                 "from": d["from"], "to": d["to"], "first": co.get("first_vch") or d["from"], "last": co.get("last_vch") or d["to"],
                 "synced": co.get("data_at") or co.get("last_sync"),
@@ -1081,7 +1081,7 @@ document.getElementById("a").addEventListener("change", function () {{
                     emailer.set_party_email(co["name"], v["voucher"]["party"], to, u.get("name") or "Owner")
                 origin = (self.headers.get("X-Forwarded-Proto") or "https") + "://" + (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "")
                 addrs, subj = emailer.voucher_mail(cid, vid, to or None, origin)
-                emailer._log(addrs, subj, True)
+                emailer._log(addrs, subj, True, company=co["name"])
                 return self.send_json({"ok": True, "to": addrs})
             except (ValueError, RuntimeError) as e:
                 return self.send_json({"error": str(e)}, 400)
@@ -1174,15 +1174,19 @@ document.getElementById("a").addEventListener("change", function () {{
                     return self.send_json({"error": str(e)}, 400)
             return self.send_json(emailer.public())
         if path == "/api/email/test" and method == "POST":
-            to = emailer.clean_list(json.loads(self.body(2048) or b"{}").get("to"))
+            data = json.loads(self.body(2048) or b"{}")
+            to = emailer.clean_list(data.get("to"))
+            co = str(data.get("company") or "") or None
             if not to:
                 return self.send_json({"error": "Enter an email address to send the test to."}, 400)
+            subj = f"Test email from Bahi for {co}" if co else "Test email from Bahi"
             try:
-                emailer.send(to, "Test email from Bahi", "This is a test from Bahi. Receipts and invoices will come from this address.")
-                emailer._log(to, "Test email from Bahi", True)
+                emailer.send(to, subj, "This is a test from Bahi. Receipts and invoices"
+                             + (f" of {co}" if co else "") + " will come from this address.", company=co)
+                emailer._log(to, subj, True, company=co)
                 return self.send_json({"ok": True})
             except RuntimeError as e:
-                emailer._log(to, "Test email from Bahi", False, str(e))
+                emailer._log(to, subj, False, str(e), company=co)
                 return self.send_json({"error": str(e)}, 400)
         mp = re.match(r"^/api/renewals(?:/([0-9a-f]{10}))?(?:/(renew|file|remove)(?:/([0-9a-f]{12}))?)?$", path)
         if mp:                                  # licenses and renewals (owner only, for the whole business)
@@ -2041,7 +2045,8 @@ document.getElementById("a").addEventListener("change", function () {{
             if out and out["voucher"].get("base") in ("Sales", "Receipt") and out["voucher"].get("party"):
                 co_name = next((c["name"] for c in store.companies() if c["id"] == cid), "")
                 em, src = emailer.party_email(cid, co_name, out["voucher"]["party"])
-                out["email"] = {"to": em, "from": src, "ready": emailer.ready()}
+                acct = emailer.account(co_name)
+                out["email"] = {"to": em, "from": src, "ready": emailer.ready(acct), "sender": acct["user"] if emailer.ready(acct) else ""}
             if out and users.can(u, "accounts"):
                 try:
                     out["gst_need"] = gstr.voucher_need(cid, int(arg))
