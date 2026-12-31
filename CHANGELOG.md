@@ -2,6 +2,10 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.25 (31 December 2026)
+
+- **Email statements and pending bills from each company's own address.** On a ledger, **More → Email statement** emails the party its statement for the dates on screen, and **More → Email pending bills** its unpaid bills, each with the PDF, their balance (or the total pending and overdue) and their customer link. On a computer, each row on Receivables and Payables has an envelope button for the pending bills. With no address on file Bahi asks once and keeps it.
+- **Monthly statements, by themselves.** Settings → Email receipts and invoices has a new **Email monthly statements** switch. On or after the day you choose (the 3rd by default), every customer with an email address who had entries last month or still has a balance gets last month's statement, once a month, from that company's own address. **Send last month's now** sends them at once. With many customers they go 150 per sync, to stay inside Gmail's daily limit.
 ## 5.0.24 (30 December 2026)
 
 - **Each company can email from its own Gmail.** Settings → Email receipts and invoices now has a **Sent from** list: the **Main account**, and each company. Tap a company and give it its own address and app password, and its receipts and invoices go out from that address, with that business's name. A company without its own account uses the main account, as before, so nothing changes until you set one up. **Send test** tests the account you have open; **Use the main account instead** goes back.

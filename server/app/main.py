@@ -68,7 +68,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.24"
+APP_VERSION = "5.0.25"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -1085,6 +1085,46 @@ document.getElementById("a").addEventListener("change", function () {{
                 return self.send_json({"ok": True, "to": addrs})
             except (ValueError, RuntimeError) as e:
                 return self.send_json({"error": str(e)}, 400)
+        mp = re.match(r"^/api/c/(\d+)/email_report$", path)
+        if mp and method == "POST":
+            # email a party its statement or its pending bills now, from the company's own account
+            cid = int(mp.group(1))
+            co = next((c for c in store.companies() if c["id"] == cid), None)
+            data = json.loads(self.body(4096) or b"{}")
+            kind = "outstanding" if data.get("kind") == "outstanding" else "statement"
+            party = str(data.get("name") or "")
+            side = "payable" if data.get("side") == "payable" else "receivable"
+            if not co or not party or not (u["owner"] or self.allowed(cid, "ledger_pdf" if kind == "statement" else "outstanding_pdf",
+                                                                     {"name": party, "kind": side}, None)):
+                return self.send_json({"error": "Not allowed."}, 403)
+            to = str(data.get("to") or "").strip()
+            f_ = data.get("from") if re.match(r"^\d{4}-\d{2}-\d{2}$", str(data.get("from") or "")) else None
+            t_ = data.get("to_date") if re.match(r"^\d{4}-\d{2}-\d{2}$", str(data.get("to_date") or "")) else None
+            try:
+                if to and data.get("save"):
+                    emailer.set_party_email(co["name"], party, to, u.get("name") or "Owner")
+                origin = (self.headers.get("X-Forwarded-Proto") or "https") + "://" + (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "")
+                addrs, subj = emailer.report_mail(cid, kind, party, f_, t_, to or None, origin, side, "hi" if data.get("lang") == "hi" else "en")
+                emailer._log(addrs, f"{subj} to {party}", True, company=co["name"])
+                return self.send_json({"ok": True, "to": addrs})
+            except (ValueError, RuntimeError) as e:
+                return self.send_json({"error": str(e)}, 400)
+        mp = re.match(r"^/api/c/(\d+)/email_party$", path)
+        if mp and method == "GET":
+            # who a party's emails would go to, and from which address (for the Email buttons)
+            cid = int(mp.group(1))
+            co = next((c for c in store.companies() if c["id"] == cid), None)
+            party = unquote(parse_qs(urlparse(self.path).query).get("name", [""])[0])
+            if not co or not party or not (u["owner"] or self.allowed(cid, "ledger", {"name": party}, None) or self.allowed(cid, "dues", {}, None)):
+                return self.send_json({"error": "Not allowed."}, 403)
+            em = emailer.party_email(cid, co["name"], party)
+            acct = emailer.account(co["name"])
+            return self.send_json({"to": em[0], "from": em[1], "ready": emailer.ready(acct), "sender": acct["user"] if emailer.ready(acct) else ""})
+        if path == "/api/email/monthly" and method == "POST":
+            if not u["owner"]:
+                return self.send_json({"error": "Only the owner can do this."}, 403)
+            threading.Thread(target=emailer.monthly_statements, kwargs={"force": True}, daemon=True).start()
+            return self.send_json({"ok": True})
         mp = re.match(r"^/api/c/(\d+)/crm$", path)
         if mp and method == "POST":
             cid = int(mp.group(1))

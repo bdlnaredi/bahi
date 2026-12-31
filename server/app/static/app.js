@@ -370,7 +370,28 @@ const RICON = {
   stmt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h9l3 3v15H7z M4 6h3 M4 10h3 M4 14h3 M4 18h3 M13 12l4-4 1.5 1.5-4 4H13z"/></svg>',
   dots: '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="19" r="1.9" fill="currentColor"/></svg>',
   bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4z M10 21h4 M19 3v4 M17 5h4"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5h17v11h-17z M3.5 7l8.5 6.5L20.5 7"/></svg>',
 };
+/* Email a party its statement (kind "statement", dates from..to) or its pending bills (kind "outstanding"),
+   from the company's own email account. Without an address, ask once and keep it for next time. */
+async function emailReport(party, kind, o = {}) {
+  const info = await api(cpath("email_party", { name: party }));
+  if (!info.ready) {
+    toast(S.me && S.me.owner ? "Email isn't set up for this company yet: Settings → Email receipts and invoices." : "Email isn't set up for this company yet. Ask the owner.");
+    return;
+  }
+  const what = kind === "outstanding" ? "pending bills" : `statement${o.from && o.to ? ` (${fdate(o.from)} to ${fdate(o.to)})` : ""}`;
+  let to = "", save = false;
+  if (!info.to.length) {
+    to = (prompt(`Email address for ${party}? It's kept for their next emails.`) || "").trim();
+    if (!to) return;
+    save = true;
+  } else if (!confirm(`Email the ${what} to ${info.to.join(", ")}\nfrom ${info.sender}?`)) return;
+  try {
+    const r = await api(cpath("email_report"), { method: "POST", body: JSON.stringify({ kind, name: party, from: o.from, to_date: o.to, side: o.side, to, save }) });
+    toast(`Emailed to ${r.to.join(", ")}.`);
+  } catch (e) { toast(e.message); }
+}
 function vActs(v) {
   return `<span class="rowacts"><button class="ra wa" data-vshare="${v.id}" data-party="${h(v.party || "")}" data-name="${h(`${v.vtype} ${v.number}`)}" aria-label="Share on WhatsApp">${RICON.wa}</button>
     <a class="ra pdf" href="/api/c/${S.cid}/voucher_pdf/${v.id}" target="_blank" rel="noopener" aria-label="PDF">${RICON.pdf}</a></span>`;
@@ -385,7 +406,9 @@ document.addEventListener("click", (ev) => {
   const v = ev.target.closest && ev.target.closest("[data-vshare]");
   if (v) { ev.preventDefault(); sharePdf(`/api/c/${S.cid}/voucher_pdf/${v.dataset.vshare}`, v.dataset.name, v.dataset.party || null); return; }
   const l = ev.target.closest && ev.target.closest("[data-lshare]");
-  if (l) { ev.preventDefault(); const n = l.dataset.lshare; sharePdf(cpath("ledger_pdf", { name: n, ...ledgerParams() }), `${n} statement`, n, true); }
+  if (l) { ev.preventDefault(); const n = l.dataset.lshare; sharePdf(cpath("ledger_pdf", { name: n, ...ledgerParams() }), `${n} statement`, n, true); return; }
+  const m = ev.target.closest && ev.target.closest("[data-lmail]");
+  if (m) { ev.preventDefault(); emailReport(m.dataset.lmail, m.dataset.kind || "statement", { side: m.dataset.side }).catch(fail); }
 });
 
 const PERIODS = [
@@ -1950,7 +1973,8 @@ async function vLedger(name) {
     { label: "Download Excel", icon: ICON.xl, href: cpath("export", { what: "ledger", name, from: d.from, to: d.to }), download: true },
     { label: "Customer link", icon: ICON.link, run: () => linkDialog(L.name).catch(fail) },
     { label: "Request payment (UPI)", icon: ICON.rupee, run: () => payDialog(L.name, d.closing > 0.5 ? d.closing : 0, phone).catch(fail) },
-    ...(L.email ? [{ label: "E-mail " + h(L.email), icon: ICON.share, href: "mailto:" + L.email }] : []),
+    { label: "Email statement", icon: RICON.mail, run: () => emailReport(L.name, "statement", { from: d.from, to: d.to }).catch(fail) },
+    ...(pending.length && d.bill_kind ? [{ label: "Email pending bills", icon: RICON.mail, run: () => emailReport(L.name, "outstanding", { side: d.bill_kind }).catch(fail) }] : []),
   ]);
   view.querySelectorAll("[data-lview]").forEach((b) => b.onclick = () => { savePref("lview", b.dataset.lview); again(); });
   view.querySelectorAll("button.grp").forEach((b) => b.onclick = () => {
@@ -3432,6 +3456,10 @@ async function emailSection() {
     <div class="info">When a payment or a sales invoice reaches Bahi from Tally, the party gets an email with its PDF, the amount and their balance. The address is the one the customer gave on their customer link, or else the email in their Tally ledger. Customers can add, change or stop it on their link.${all.customers ? ` ${all.customers} customer${all.customers === 1 ? " has" : "s have"} given an address so far.` : ""}</div>
     ${tick(all.receipts, "emrc", "Email receipts", all.receipts ? `Payments dated from ${fdate(all.since)} on` : "Each payment received, from the day you switch this on")}
     ${tick(all.invoices, "eminv", "Email sales invoices", all.invoices ? `Invoices dated from ${fdate(all.inv_since)} on` : "Each sales invoice, from the day you switch this on")}
+    ${tick(all.monthly, "emmon", "Email monthly statements", `Each customer with an email gets last month's statement, on or after day ${all.monthly_day} of the month${all.monthly && all.monthly_sent ? `. ${all.monthly_sent} sent this month` : ""}`)}
+    ${all.monthly ? `<div class="form" style="padding:0 16px 12px;display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+      <label style="flex:0 0 150px">Send on day<select id="emday">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}" ${i + 1 === all.monthly_day ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>
+      <button class="btn" type="button" id="emmonnow">Send last month's now</button></div>` : ""}
     <div class="block-title" style="padding-top:10px"><span>Sent from</span></div>
     <div class="info" style="padding-top:0">Each company can send from its own Gmail, so customers of each business get mail from that business's address. A company without its own account uses the main account. Tap one to set it up.</div>
     ${accRow("", "Main account", all.main_ready ? h(all.user) : "Not set up")}
@@ -3475,7 +3503,12 @@ async function emailSection() {
     emailSection().catch(() => {});
   };
   const sw = (id, key) => { const c = $("#" + id); if (c) c.onchange = async () => { try { await post({ [key]: c.checked, origin: location.origin }); toast(c.checked ? "On." : "Off."); } catch (err) { toast(err.message); } emailSection().catch(fail); }; };
-  sw("emrc", "receipts"); sw("eminv", "invoices");
+  sw("emrc", "receipts"); sw("eminv", "invoices"); sw("emmon", "monthly");
+  if ($("#emday")) $("#emday").onchange = async () => { try { await post({ monthly_day: +$("#emday").value }); toast("Saved."); } catch (err) { toast(err.message); } emailSection().catch(fail); };
+  if ($("#emmonnow")) $("#emmonnow").onclick = async () => {
+    if (!confirm("Email last month's statement now to every customer who has an email address? Customers who already got this month's statement are skipped.")) return;
+    try { await api("/api/email/monthly", { method: "POST", body: "{}" }); toast("Sending. They show under Recent emails as they go."); } catch (err) { toast(err.message); }
+  };
 }
 
 /* the business's public web pages (no login): home page, privacy policy, data deletion */
@@ -5664,12 +5697,13 @@ async function vOuts(kind, flt) {
     <section class="page dcard"><div class="dtools"><div class="toolbar" role="group" aria-label="Show">${Object.entries(OUTF).filter(([k]) => k !== "onacc" || cnt(k)).map(([k, [l]]) =>
       `<a class="chip ${k === flt ? "on" : ""}" href="#/outs/${kind}/${k}">${l} <span class="cnt">${cnt(k)}</span></a>`).join("")}</div>
       <input class="dsearch" id="outq" type="search" placeholder="Search ${rec ? "customer" : "supplier"}" value="${h(S.outq || "")}" aria-label="Search"></div>
-    ${dtable([{ t: rec ? "Customer" : "Supplier" }, { t: "Outstanding", w: "150px", r: true }, { t: "Overdue", w: "150px", r: true }, { t: "Credit days", w: "105px", r: true }, { t: "Avg pay days", w: "115px", r: true }, { t: "Bills", w: "70px", r: true }, { t: "", w: "120px", cls: "acts" }],
+    ${dtable([{ t: rec ? "Customer" : "Supplier" }, { t: "Outstanding", w: "150px", r: true }, { t: "Overdue", w: "150px", r: true }, { t: "Credit days", w: "105px", r: true }, { t: "Avg pay days", w: "115px", r: true }, { t: "Bills", w: "70px", r: true }, { t: "", w: "158px", cls: "acts" }],
       list.map((p) => ({ href: `#/ledger/${enc(p.name)}`, cells: [`<b>${h(p.name)}</b>${!p.mobile ? ' <span class="dwarn" title="No mobile number in Tally">No mobile</span>' : ""}`,
         rupees(p.amount), p.overdue > 0.5 ? `<span class="od">${rupees(Math.min(p.overdue, Math.max(p.amount, 0)))}</span>` : "–", p.credit_days ?? "–",
         p.avg_days == null ? "–" : `<span class="${p.credit_days != null && p.avg_days > p.credit_days ? "od" : ""}">${p.avg_days}</span>`, p.bills,
         `<span class="rowacts"><button class="ra wa" data-lshare="${h(p.name)}" aria-label="Share statement on WhatsApp">${RICON.wa}</button>
           <a class="ra pdf" href="${cpath("outstanding_pdf", { kind, name: p.name })}" target="_blank" rel="noopener" aria-label="Pending bills PDF" title="Pending bills PDF">${RICON.pdf}</a>
+          <button class="ra" data-lmail="${h(p.name)}" data-kind="outstanding" data-side="${kind}" aria-label="Email pending bills" title="Email pending bills">${RICON.mail}</button>
           <a class="ra" href="#/ledger/${enc(p.name)}" aria-label="Open ledger">${RICON.stmt}</a></span>`] })),
       "Nobody here.")}</section>
     <p class="hint">Average pay days: how many days, on average, the ${rec ? "customer" : "supplier"} has taken to settle a bill, oldest bill first, from their ledger in Tally. In red when slower than their credit days.</p>`;

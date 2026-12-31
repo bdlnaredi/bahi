@@ -59,6 +59,9 @@ def load():
     d.setdefault("log", [])
     d.setdefault("tries", {})
     d.setdefault("origin", "")         # the address Bahi is opened with, for links in emails
+    d.setdefault("monthly", False)     # email each customer last month's statement once a month
+    d.setdefault("monthly_day", 3)     # ...on or after this day of the month
+    d.setdefault("mstmt", {})          # "YYYY-MM" -> {company|party: time sent}, this month only
     d.setdefault("accounts", {})       # company name -> its own account (same fields as the main one)
     return d
 
@@ -98,7 +101,8 @@ def public(d=None):
     return {"accounts": [{"company": n, "own": n in d["accounts"], **_pub_acct(d["accounts"].get(n, {}))} for n in names],
             "main_ready": ready(d), "host": d["host"], "port": d["port"], "security": d["security"], "user": d["user"],
             "password_set": bool(d["password"]), "from_name": d["from_name"], "reply_to": d["reply_to"],
-            "receipts": d["receipts"], "since": d["since"], "invoices": d["invoices"], "inv_since": d["inv_since"], "ready": any_ready(d), "log": d["log"][-30:][::-1],
+            "receipts": d["receipts"], "since": d["since"], "invoices": d["invoices"], "inv_since": d["inv_since"], "monthly": d["monthly"], "monthly_day": d["monthly_day"],
+            "monthly_sent": len(d["mstmt"].get(date.today().strftime("%Y-%m"), {})), "ready": any_ready(d), "log": d["log"][-30:][::-1],
             "customers": sum(1 for x in _read(PARTY_FILE, {}).values() if x.get("email"))}
 
 
@@ -122,6 +126,13 @@ def save(data):
             if on and not d["receipts"]:
                 d["since"] = date.today().isoformat()     # only receipts from today on; never the old ones
             d["receipts"] = on
+        if "monthly" in data:
+            d["monthly"] = bool(data["monthly"])
+        if "monthly_day" in data:
+            try:
+                d["monthly_day"] = min(28, max(1, int(data["monthly_day"])))
+            except (TypeError, ValueError):
+                pass
         if "invoices" in data:
             on = bool(data["invoices"])
             if on and not d["invoices"]:
@@ -329,6 +340,121 @@ def voucher_mail(cid, vid, to=None, origin=""):
     return addrs, subject
 
 
+def _biz(company):
+    return re.sub(r"[\s(\-–]*(FY\s*)?\d{4}\s*[-–/]\s*\d{2,4}\)?\s*$", "", company, flags=re.I).strip() or company
+
+
+def report_mail(cid, kind, party, f=None, t=None, to=None, origin="", side=None, lang="en"):
+    """Email a party its ledger statement (kind "statement", for dates f..t) or its pending bills (kind
+    "outstanding"), with the PDF, from the company's own account. Returns (addresses, subject)."""
+    import html as H
+    import json
+    import links
+    import pdf
+    co = next((c for c in store.companies() if c["id"] == cid), None)
+    if not co:
+        raise ValueError("Company not found.")
+    company = co["name"]
+    addrs = clean_list(to) if to else party_email(cid, company, party)[0]
+    if not addrs:
+        raise ValueError(f"No email address for {party}.")
+    biz = _biz(company)
+    tok = links.get(company, party) if links.enabled() else None
+    link = links.url(tok, origin or load()["origin"]) if tok else ""
+    link = link if link.startswith("https://") else ""
+    fd = lambda x: date.fromisoformat(x).strftime("%d %b %Y")
+    if kind == "statement":
+        led = store.ledger(cid, party, f, t)
+        if not led:
+            raise ValueError(f"{party} isn't a ledger in {company}.")
+        bal = led.get("closing") or 0
+        span = f"{fd(led['from'])} to {fd(led['to'])}" if led.get("from") and led.get("to") else "all dates"
+        subject = f"Statement of account {span} - {biz}"
+        line = f"Please find attached your statement of account with us for {span}."
+        data = pdf.ledger_pdf(led, "hi" if lang == "hi" else "en")
+        fname = f"Statement {party}.pdf"
+        baltxt = (f"{_inr(bal)} due from you" if bal > 0.5 else f"{_inr(bal)} in your favour" if bal < -0.5 else "nothing due")
+        baltxt = f"Balance on {fd(led['to'])}: {baltxt}" if led.get("to") else f"Balance: {baltxt}"
+    elif kind == "outstanding":
+        side = "payable" if side == "payable" else "receivable"
+        p_ = next((x for x in store.outstanding(cid, side)["parties"] if x["name"] == party), None)
+        if not p_:
+            raise ValueError(f"Nothing pending for {party}.")
+        with store.conn() as c:
+            crow = c.execute("SELECT info FROM company WHERE id=?", (cid,)).fetchone()
+        dd = {"company": company, "company_info": json.loads((crow["info"] if crow else None) or "{}"), "kind": side,
+              "as_on": date.today().isoformat(), "party": party, "bills": sorted(p_["bills"], key=lambda b: b.get("date") or "")}
+        data = pdf.outstanding_pdf(dd)
+        n, tot = len(p_["bills"]), sum(b.get("amount") or 0 for b in p_["bills"])
+        od = sum(b.get("amount") or 0 for b in p_["bills"] if (b.get("overdue") or 0) > 0 and (b.get("amount") or 0) > 0)
+        subject = f"Pending bills as on {fd(dd['as_on'])} - {biz}"
+        line = f"Please find attached the list of {n} pending bill{'' if n == 1 else 's'} as on {fd(dd['as_on'])}."
+        baltxt = (f"Total pending: {_inr(tot)}" + (f", of which {_inr(od)} is overdue" if od > 0.5 else ""))
+        fname = f"Pending bills {party}.pdf"
+    else:
+        raise ValueError("Unknown report.")
+    text = (f"Dear {party},\n\n{line}\n{baltxt}.\n"
+            + (f"\nSee your account any time: {link}" if link else "") + f"\n\nRegards,\n{biz}\n")
+    e = H.escape
+    html = f"""<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;color:#1d1d1b">
+<p>Dear {e(party)},</p><p>{e(line)}</p>
+<p style="background:#f2f7f3;border-radius:10px;padding:12px 14px;margin:14px 0"><b>{e(baltxt)}</b></p>
+{f'<p><a href="{e(link)}">See your account any time</a>.</p>' if link else ''}
+<p>Regards,<br>{e(biz)}</p></div>"""
+    send(addrs, subject, text, html, (fname.replace("/", "-"), data), company=company, name=biz)
+    return addrs, subject
+
+
+def monthly_statements(force=False, limit=150):
+    """Once a month (on or after the chosen day), email each customer last month's statement: customers (Sundry
+    Debtors) with an email address who had entries last month or still have a balance. Each goes once a month;
+    a company whose account refuses the login is skipped. Gmail allows about 500 emails a day, so at most
+    `limit` go per run and the rest follow at the next sync."""
+    d = load()
+    today = date.today()
+    if not ((d["monthly"] and today.day >= d["monthly_day"]) or force) or not any_ready(d):
+        return 0
+    month = today.strftime("%Y-%m")
+    end = today.replace(day=1) - timedelta(days=1)
+    start = end.replace(day=1).isoformat()
+    end = end.isoformat()
+    with _lock:
+        d = load()
+        d["mstmt"] = {month: d["mstmt"].get(month, {})}
+        _write(FILE, d)
+    done = 0
+    for co in store.companies():
+        if not ready(account(co["name"], d)):
+            continue
+        with store.conn() as c:
+            names = [r[0] for r in c.execute("""SELECT name FROM ledger WHERE company_id=? AND chain LIKE '%|Sundry Debtors|%'
+                ORDER BY name""", (co["id"],))]
+        for party in names:
+            key = f"{co['name']}|{party}"
+            if key in d["mstmt"][month] or done >= limit:
+                continue
+            addrs = party_email(co["id"], co["name"], party)[0]
+            if not addrs:
+                continue
+            led = store.ledger(co["id"], party, start, end)
+            if not led or (not led.get("entries") and abs(led.get("closing") or 0) < 0.5):
+                continue
+            try:
+                to, subj = report_mail(co["id"], "statement", party, start, end)
+                _log(to, f"{subj} to {party}", True, company=co["name"])
+                with _lock:
+                    d2 = load()
+                    d2["mstmt"].setdefault(month, {})[key] = time.time()
+                    _write(FILE, d2)
+                d["mstmt"][month][key] = time.time()
+                done += 1
+            except Exception as e:
+                _log(addrs, f"Statement to {party}", False, str(e), company=co["name"])
+                if "login" in str(e).lower() or "set up" in str(e):
+                    break                           # this company's account is wrong: skip the rest of its customers
+    return done
+
+
 def auto_send():
     """After a sync: email each new receipt and sales invoice to its party (each kind only if switched on, dated from
     the day it was switched on and within the last 3 days). Cancelled ones and those without an address are skipped."""
@@ -373,3 +499,7 @@ def auto_send():
                         broken.add(co["name"])      # this company's account is wrong: skip its other vouchers
                         break
                 done += 1
+    try:
+        monthly_statements()
+    except Exception:
+        pass
