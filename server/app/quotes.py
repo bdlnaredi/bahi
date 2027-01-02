@@ -128,13 +128,7 @@ def pdf_data(cid, q):
         crow = c.execute("SELECT name, info FROM company WHERE id=?", (cid,)).fetchone()
         p = c.execute("SELECT name, gstin, mobile, phone, email, extra FROM ledger WHERE company_id=? AND name=?",
                       (cid, q["party"])).fetchone()
-        bank = None
-        for b in c.execute("""SELECT name, extra FROM ledger WHERE company_id=? AND chain LIKE '%|Bank Accounts|%'
-                ORDER BY ABS(closing) DESC""", (cid,)):
-            bx = json.loads(b["extra"] or "{}")
-            if bx.get("bank_account"):
-                bank = {"name": b["name"], **bx}
-                break
+        bank = store.invoice_bank(c, cid, crow["name"] if crow else "")
     pinfo = {"name": q["party"]}
     if p:
         pinfo = {k: p[k] for k in ("name", "gstin", "mobile", "phone", "email")}

@@ -344,6 +344,14 @@ Meta asks for all three before it approves the WhatsApp app. Paste them in your 
 
 **Consignee (Ship to) on invoices**, in the same settings: **Always** (as Tally prints it), **Only when different from the buyer** (just the buyer, unless the goods go to another party or address), or **Never** (only the buyer). The e-Way Bill page still shows where the goods go.
 
+**Bank details on invoices**, in the same settings (Settings → Logo and signature), for each company:
+- **Automatic**: the bank ledger (under Bank Accounts or Bank OD A/c in Tally) with the biggest balance that has an account number filled in.
+- **Pick a bank**: choose which bank ledger prints, if you have several accounts. The list shows which ledgers have bank details in Tally.
+- **Type it in**: account holder's name, bank name, account number, IFSC and branch typed into Bahi, for when the details aren't in Tally or should look different.
+- **Don't print**: no bank details.
+
+Under the choices, **Prints:** shows exactly what will appear on the invoice. The box sits at the bottom of A4 invoice and quotation PDFs, next to the signature, like Tally's. If Tally prints bank details but Bahi showed none, pick **Type it in**, or re-save the bank ledger in Tally (Alter, Ctrl+A) so it syncs again.
+
 ## PDF settings
 
 **Settings → PDF settings** (owner only, for the company showing now), like Livekeeping's PDF configuration:

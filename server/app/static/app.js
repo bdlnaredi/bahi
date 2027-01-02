@@ -3631,6 +3631,42 @@ async function pdfSetSection() {
   };
 }
 
+/* Bank details on invoices and quotations: automatic (from Tally), one bank ledger picked, typed in here, or none */
+function bankLine(x) {
+  return x ? [x.holder, x.bank_name || x.name, x.bank_account && `A/c ${x.bank_account}`, x.ifsc && `IFSC ${x.ifsc}`, x.branch].filter(Boolean).map(h).join(" · ") : "";
+}
+function bankBox(b) {
+  const o = b.opts.bank, banks = b.banks || [], withAc = banks.filter((x) => x.bank_account);
+  const M = [["auto", "Automatic"], ["ledger", "Pick a bank"], ["manual", "Type it in"], ["off", "Don't print"]];
+  const now = o.mode === "off" ? null : o.mode === "manual" && o.manual.bank_account ? { ...o.manual } : (o.mode === "ledger" && withAc.find((x) => x.name === o.ledger)) || withAc[0];
+  const f = (k, l, ph, extra = "") => `<label>${l}<input name="${k}" value="${h(o.manual[k] || "")}" placeholder="${ph}" maxlength="80" ${extra}></label>`;
+  return `<div class="brbox" id="bankbox"><div class="brh"><b>Bank details on invoices</b></div>
+    <div class="gpseg" role="radiogroup" aria-label="Bank details on invoices" style="margin:8px 0">${M.map(([k, t]) => `<button type="button" class="chip ${o.mode === k ? "on" : ""}" data-bmode="${k}" role="radio" aria-checked="${o.mode === k}">${t}</button>`).join("")}</div>
+    ${o.mode === "ledger" ? `<div class="form" style="padding:0;margin-bottom:8px"><label>Bank ledger in Tally<select id="bankled">
+      <option value="">Choose…</option>${banks.map((x) => `<option value="${h(x.name)}" ${x.name === o.ledger ? "selected" : ""}>${h(x.name)}${x.bank_account ? ` · A/c ${h(x.bank_account)}` : " · no bank details in Tally"}</option>`).join("")}</select></label></div>` : ""}
+    ${o.mode === "manual" ? `<form class="form" id="bankf" style="padding:0;margin-bottom:8px" autocomplete="off">
+      ${f("holder", "Account holder's name", h(bizName()))}${f("bank_name", "Bank name", "State Bank of India")}
+      ${f("bank_account", "Account number", "30123456789", 'inputmode="numeric" required')}${f("ifsc", "IFSC", "SBIN0001234", 'style="text-transform:uppercase"')}
+      ${f("branch", "Branch", "Main branch, Ajeetgarh")}
+      <div class="actions" style="padding:0"><button class="btn primary" type="submit">Save bank details</button></div></form>` : ""}
+    ${now ? `<p class="hint" style="margin:0 0 4px"><b>Prints:</b> ${bankLine(now)}</p>` : o.mode === "off" ? '<p class="hint" style="margin:0 0 4px">No bank details on invoices and quotations.</p>'
+      : `<p class="hint od" style="margin:0 0 4px">${banks.length ? "None of your bank ledgers has an account number in Bahi yet, so nothing prints. Pick <b>Type it in</b>, or add the details to the bank ledger in Tally and sync." : "No bank ledgers from Tally yet."}</p>`}
+    <p class="hint" style="margin:0"><b>Automatic</b> takes the bank ledger with the biggest balance that has an account number in Tally. <b>Pick a bank</b> if you have several accounts and want a particular one on invoices; <b>Type it in</b> if the details aren't in Tally or should look different. Applies to this company's invoice and quotation PDFs (A4); Tally's own prints aren't changed.</p></div>`;
+}
+function wireBankBox(b) {
+  const save = async (bank, msg = "Saved. New invoice PDFs follow it.") => {
+    try { await api(`/api/brand/opts?cid=${S.cid}`, { method: "POST", body: JSON.stringify({ bank }) }); toast(msg); brandSection().catch(fail); }
+    catch (e) { toast(e.message); }
+  };
+  document.querySelectorAll("#bankbox [data-bmode]").forEach((btn) => btn.onclick = () => {
+    const m = btn.dataset.bmode;
+    if (m === "manual" && !b.opts.bank.manual.bank_account) { b.opts.bank.mode = "manual"; $("#bankbox").outerHTML = bankBox(b); wireBankBox(b); return; }   // fill in first
+    save({ mode: m }, m === "off" ? "Bank details won't print." : undefined);
+  });
+  if ($("#bankled")) $("#bankled").onchange = () => { if ($("#bankled").value) save({ mode: "ledger", ledger: $("#bankled").value }); };
+  const bf = $("#bankf");
+  if (bf) bf.onsubmit = (e) => { e.preventDefault(); save({ mode: "manual", manual: Object.fromEntries(["holder", "bank_name", "bank_account", "ifsc", "branch"].map((k) => [k, bf[k].value.trim()])) }); };
+}
 async function brandSection() {
   const el = $("#brsec"); if (!el) return;
   if (!S.cid) { el.innerHTML = '<div class="block-title">Logo and signature</div><div class="info">Available after the first sync from Tally.</div>'; return; }
@@ -3647,7 +3683,9 @@ async function brandSection() {
     <div class="brbox"><div class="brh"><b>Consignee (Ship to) on invoices</b></div>
       <div class="gpseg" role="radiogroup" aria-label="Consignee (Ship to) on invoices" style="margin:8px 0">${[["always", "Always"], ["different", "Only when different from the buyer"], ["never", "Never"]].map(([k, t]) => `<button type="button" class="chip ${(b.opts || {}).consignee === k ? "on" : ""}" role="radio" aria-checked="${(b.opts || {}).consignee === k}" data-cons="${k}">${t}</button>`).join("")}</div>
       <p class="hint" style="margin:0">Tally prints the consignee and the buyer even when they're the same party. <b>Only when different</b> prints just the buyer unless the goods go to another party or address; <b>Never</b> always prints only the buyer. The e-Way Bill page still shows where the goods go.</p></div>
+    ${bankBox(b)}
     <div class="msg" id="brmsg" role="status" style="padding:0 14px 12px"></div>`;
+  wireBankBox(b);
   el.querySelectorAll("[data-cons]").forEach((btn) => btn.onclick = async () => {
     try { await api(`/api/brand/opts?cid=${S.cid}`, { method: "POST", body: JSON.stringify({ consignee: btn.dataset.cons }) }); toast("Saved. New invoice PDFs follow it."); }
     catch (e) { toast(e.message); }

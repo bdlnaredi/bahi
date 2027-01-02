@@ -291,6 +291,10 @@ def get_alt(name):
             # 3.6.7 reads company, GST registration and bank details more fully: once more for every company
             c.execute("INSERT OR REPLACE INTO meta VALUES(?, '1')", (f"details_once:{r['id']}",))
             out["need_groups"] = True
+        if r and not c.execute("SELECT 1 FROM meta WHERE key=?", (f"bank_once:{r['id']}",)).fetchone():
+            # 5.0.26 reads bank details that sit a level down in the ledger: send the ledger details once more
+            c.execute("INSERT OR REPLACE INTO meta VALUES(?, '1')", (f"bank_once:{r['id']}",))
+            out["need_groups"] = True
         if r and not json.loads(r["info"] or "{}").get("gstin") and not out["need_groups"]:
             key = f"info_ask:{r['id']}"
             last = c.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
@@ -1686,6 +1690,33 @@ def _is_tax(l):
         or bool(_re.search(r"GST|CESS", l["name"] or "", _re.I)))
 
 
+def bank_ledgers(c, cid):
+    """The company's bank ledgers in Tally with the bank details found on them, biggest balance first."""
+    out = []
+    for b in c.execute("""SELECT name, extra, closing FROM ledger WHERE company_id=? AND (chain LIKE '%|Bank Accounts|%'
+            OR chain LIKE '%|Bank OD A/c|%') ORDER BY ABS(closing) DESC""", (cid,)):
+        bx = json.loads(b["extra"] or "{}")
+        out.append({"name": b["name"], **{k: bx.get(k, "") for k in ("bank_name", "holder", "bank_account", "ifsc", "branch")}})
+    return out
+
+
+def invoice_bank(c, cid, company):
+    """The bank details to print on this company's invoices and quotations, as set in Settings (None: print none)."""
+    import brand
+    o = brand.opts(company)["bank"]
+    if o["mode"] == "off":
+        return None
+    if o["mode"] == "manual" and o["manual"]["bank_account"]:
+        m = o["manual"]
+        return {**m, "name": m["bank_name"] or m["holder"] or "Bank"}
+    banks = [b for b in bank_ledgers(c, cid) if b["bank_account"]]
+    if o["mode"] == "ledger":
+        pick = next((b for b in banks if b["name"] == o["ledger"]), None)
+        if pick:
+            return pick
+    return banks[0] if banks else None
+
+
 def voucher(cid, vid):
     with conn() as c:
         v = c.execute("SELECT * FROM voucher WHERE company_id=? AND id=?", (cid, vid)).fetchone()
@@ -1708,13 +1739,7 @@ def voucher(cid, vid):
                           (cid, v["party"])).fetchone()
         crow = c.execute("SELECT name, info FROM company WHERE id=?", (cid,)).fetchone()
         v["extra"] = json.loads(v.get("extra") or "{}")
-        bank = None
-        for b in c.execute("""SELECT name, extra FROM ledger WHERE company_id=? AND chain LIKE '%|Bank Accounts|%'
-                ORDER BY ABS(closing) DESC""", (cid,)):
-            bx = json.loads(b["extra"] or "{}")
-            if bx.get("bank_account"):
-                bank = {"name": b["name"], **bx}
-                break
+        bank = invoice_bank(c, cid, crow["name"] if crow else "")
         pinfo = None
         if party:
             pinfo = {k: party[k] for k in ("name", "gstin", "mobile", "phone", "email")}

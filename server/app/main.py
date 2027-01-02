@@ -68,7 +68,7 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SYNC_TOKEN = os.environ.get("SYNC_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8780"))
 SESSION_DAYS = 30
-APP_VERSION = "5.0.25"
+APP_VERSION = "5.0.26"
 MAX_PART = 200 * 1024 * 1024
 RUN_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
@@ -1053,7 +1053,10 @@ document.getElementById("a").addEventListener("change", function () {{
                 self.wfile.write(body)
                 return
             if path == "/api/brand/opts" and method == "POST":
-                return self.send_json(brand.save_opts(co["name"], json.loads(self.body(8192) or b"{}")))
+                try:
+                    return self.send_json(brand.save_opts(co["name"], json.loads(self.body(8192) or b"{}")))
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, 400)
             if method == "POST" and kind in brand.KINDS:
                 try:
                     if path == "/api/brand/remove":
@@ -1062,7 +1065,9 @@ document.getElementById("a").addEventListener("change", function () {{
                     return self.send_json(brand.save(co["name"], kind, self.body(brand.MAX_BYTES)))
                 except ValueError as e:
                     return self.send_json({"error": str(e) if str(e) != "too large" else "Pick a picture smaller than 8 MB."}, 400)
-            return self.send_json(brand.info(co["name"]))
+            with store.conn() as c:
+                banks = store.bank_ledgers(c, co["id"]) if u["owner"] else []
+            return self.send_json({**brand.info(co["name"]), "banks": banks})
         mp = re.match(r"^/api/c/(\d+)/email_voucher$", path)
         if mp and method == "POST":
             # send a receipt or invoice to its party by email now (staff who can see vouchers too)

@@ -3,6 +3,7 @@ kept in the data folder (never sent to Tally)."""
 import hashlib
 import io
 import json
+import re
 import os
 
 DIR = os.path.join(os.environ.get("DATA_DIR", "/data"), "brand")
@@ -45,6 +46,10 @@ OUT_MODES = ("overdue", "age", "left")        # days past the due date / days si
 HEAD_KEYS = ("Sales", "Sales Order", "Purchase", "Credit Note", "Receipt", "Purchase Order", "Payment", "Journal",
              "Debit Note", "Quotation", "Contra", "Delivery Note", "Receipt Note")
 TEMPLATES = ("a4", "80", "58")
+# bank details on invoices and quotations: "auto" (the Tally bank ledger with the biggest balance that has an account
+# number), "ledger" (one bank ledger picked here), "manual" (typed in here) or "off"
+BANK_MODES = ("auto", "ledger", "manual", "off")
+BANK_FIELDS = ("bank_name", "holder", "bank_account", "ifsc", "branch")
 
 
 def _all():
@@ -64,7 +69,15 @@ def opts(company):
             "outstanding": {**{k: bool(out.get(k, v)) for k, v in OUTST.items()},
                             "mode": out.get("mode") if out.get("mode") in OUT_MODES else "overdue"},
             "headers": {k: str(heads[k]) for k in HEAD_KEYS if str(heads.get(k) or "").strip()},
-            "template": o.get("template") if o.get("template") in TEMPLATES else "a4"}
+            "template": o.get("template") if o.get("template") in TEMPLATES else "a4",
+            "bank": _bank(o.get("bank"))}
+
+
+def _bank(b):
+    b = b if isinstance(b, dict) else {}
+    man = b.get("manual") if isinstance(b.get("manual"), dict) else {}
+    return {"mode": b.get("mode") if b.get("mode") in BANK_MODES else "auto", "ledger": str(b.get("ledger") or "")[:120],
+            "manual": {k: str(man.get(k) or "").strip()[:80] for k in BANK_FIELDS}}
 
 
 def save_opts(company, data):
@@ -81,6 +94,14 @@ def save_opts(company, data):
         o["headers"] = {k: str(data["headers"].get(k) or "").strip()[:40] for k in HEAD_KEYS if str(data["headers"].get(k) or "").strip()}
     if data.get("template") in TEMPLATES:
         o["template"] = data["template"]
+    if isinstance(data.get("bank"), dict):
+        b = _bank({**(o.get("bank") or {}), **data["bank"]})
+        if b["mode"] == "manual" and not b["manual"]["bank_account"]:
+            raise ValueError("Enter the account number.")
+        if b["manual"]["ifsc"] and not re.match(r"^[A-Z]{4}0[A-Z0-9]{6}$", b["manual"]["ifsc"].upper()):
+            raise ValueError("The IFSC should be 11 characters, like HDFC0001234.")
+        b["manual"]["ifsc"] = b["manual"]["ifsc"].upper()
+        o["bank"] = b
     os.makedirs(DIR, exist_ok=True)
     tmp = OPTS_FILE + ".tmp"
     with open(tmp, "w") as f:

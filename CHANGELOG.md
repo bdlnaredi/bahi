@@ -2,6 +2,11 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.26 (2 January 2027)
+
+- **Choose the bank details on invoices.** Settings → Logo and signature has a new **Bank details on invoices** setting for each company: **Automatic** (as before: the bank ledger with the biggest balance that has an account number), **Pick a bank** (choose which bank ledger prints, if you have several accounts), **Type it in** (account holder, bank name, account number, IFSC and branch typed into Bahi) or **Don't print**. It shows exactly what will print. Applies to invoice and quotation PDFs, including the ones you share and email.
+- The bank box now also prints the account holder's name and the bank's own name when they're known.
+- **Fixed:** some Tally versions keep a bank ledger's account number and IFSC a level deeper than Bahi looked, so invoices shared from Bahi had no bank details even though Tally printed them. Bahi now finds them there too, and every company sends its ledger details once more after this update so they show up without any changes in Tally.
 ## 5.0.25 (31 December 2026)
 
 - **Email statements and pending bills from each company's own address.** On a ledger, **More → Email statement** emails the party its statement for the dates on screen, and **More → Email pending bills** its unpaid bills, each with the PDF, their balance (or the total pending and overdue) and their customer link. On a computer, each row on Receivables and Payables has an envelope button for the pending bills. With no address on file Bahi asks once and keeps it.

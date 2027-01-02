@@ -856,8 +856,15 @@ def parse_ledger_extra(root):
         m = re.search(r"(\d+)", cp or "")
         if m and int(m.group(1)) > 0:
             info["credit_days"] = int(m.group(1))
+        lv = _leaves(el) if not (info["bank_account"] and info["ifsc"]) else None
+        if lv is not None and not info["bank_account"] and not info["ifsc"]:
+            # some Tally releases keep the bank details a level down (inside a details list): look there too
+            info["ifsc"] = _like(lv, "IFSC")
+            info["bank_account"] = _like(lv, "ACCOUNTNUMBER", "ACCOUNTNO", "BANKACCNO", exclude=("HOLDER",))
         if info["bank_account"] or info["ifsc"]:
-            lv = _leaves(el)
+            lv = lv or _leaves(el)
+            if not info["holder"]:
+                info["holder"] = _like(lv, "ACCHOLDERNAME", "ACCOUNTHOLDER")
             if not info["branch"]:          # Tally releases name it differently
                 info["branch"] = _like(lv, "BRANCH", exclude=("ISBRANCH", "BRANCHID"))
             if not info["ifsc"]:

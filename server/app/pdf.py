@@ -880,8 +880,10 @@ def invoice_pdf(d):
     if bank.get("bank_account"):
         p.text(half + 4, by, "Company's Bank Details", 8)
         by -= 11
-        for lab, val in (("Bank Name", bank.get("name", "")), ("A/c No.", bank.get("bank_account", "")),
-                         ("Branch & IFS Code", " & ".join(x for x in (bank.get("branch", ""), bank.get("ifsc", "")) if x))):
+        rows = ([("A/c Holder's Name", bank["holder"])] if bank.get("holder") else []) + [
+            ("Bank Name", bank.get("bank_name") or bank.get("name", "")), ("A/c No.", bank.get("bank_account", "")),
+            ("Branch & IFS Code", " & ".join(x for x in (bank.get("branch", ""), bank.get("ifsc", "")) if x))]
+        for lab, val in rows:
             p.text(half + 4, by, lab, 8)
             p.text(half + 82, by, ":", 8)
             p.text(half + 90, by, fit(val, 8, R - half - 96, True), 8, "B")
