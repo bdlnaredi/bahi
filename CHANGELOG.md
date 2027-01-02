@@ -2,6 +2,9 @@
 
 Everything that changed in Bahi, newest first. The version is the server version shown in the app under Settings. "Tally PC" is the sync on the PC that runs TallyPrime (Bahi Sync), which updates itself from the server.
 
+## 5.0.27 (2 January 2027)
+
+- **Tax Invoice or Bill of Supply, by itself.** A sales bill that charges GST now prints as **Tax Invoice**, and one that charges no GST at all (exempt or nil-rated goods, or a composition dealer) prints as **Bill of Supply**, on A4 and thermal PDFs, including the ones you share and email. It's on by itself; switch it off in Settings → PDF settings → PDF header. Your own Sales title is kept for GST bills, and the Bill of Supply title can be renamed there too.
 ## 5.0.26 (2 January 2027)
 
 - **Choose the bank details on invoices.** Settings → Logo and signature has a new **Bank details on invoices** setting for each company: **Automatic** (as before: the bank ledger with the biggest balance that has an account number), **Pick a bank** (choose which bank ledger prints, if you have several accounts), **Type it in** (account holder, bank name, account number, IFSC and branch typed into Bahi) or **Don't print**. It shows exactly what will print. Applies to invoice and quotation PDFs, including the ones you share and email.

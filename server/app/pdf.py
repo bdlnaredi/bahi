@@ -501,7 +501,7 @@ def invoice_pdf(d):
     P = d.get("party") or {}
     base = V.get("base") or V["vtype"]
     tax_lines = [l for l in d["lines"] if l["kind"] == "tax"]
-    title = (_print_opts(d).get("headers") or {}).get(base) or V.get("title") or {"Credit Note": "Credit Note", "Debit Note": "Debit Note", "Purchase": "Purchase Invoice"}.get(
+    title = _sales_title(d, tax_lines) or (_print_opts(d).get("headers") or {}).get(base) or V.get("title") or {"Credit Note": "Credit Note", "Debit Note": "Debit Note", "Purchase": "Purchase Invoice"}.get(
         base, "Tax Invoice" if tax_lines else "Invoice")
     p = PDF()
     L, R = 28, PDF.W - 28
@@ -1130,6 +1130,18 @@ def _eway_page(p, d, X, pname, pgst, pstate, ship_addr):
 
 # ---------------------------------------------------------------- Receipt / Payment / Journal
 
+def _sales_title(d, tax_lines):
+    """A sales bill's title when the company lets Bahi choose it: "Tax Invoice" when it charges GST, "Bill of Supply"
+    when it charges none (exempt or nil-rated goods, or a composition dealer). None: not decided here."""
+    V, o = d["voucher"], _print_opts(d)
+    if (V.get("base") or V["vtype"]) != "Sales" or V.get("title") or not o.get("auto_title", True):
+        return None
+    heads = o.get("headers") or {}
+    if any(abs(l.get("amount") or 0) > 0.005 for l in tax_lines):
+        return heads.get("Sales") or "Tax Invoice"
+    return heads.get("Bill of Supply") or "Bill of Supply"
+
+
 def _print_opts(d):
     try:
         import brand
@@ -1271,7 +1283,7 @@ HI_LABELS = {"Ledger Account": "खाता विवरण", "Date": "दि�
 HI_VTYPE = [("Credit Note", "क्रेडिट नोट"), ("Debit Note", "डेबिट नोट"), ("Sales Order", "बिक्री ऑर्डर"),
             ("Purchase Order", "खरीद ऑर्डर"), ("Sales", "बिक्री"), ("Sale", "बिक्री"), ("Purchase", "खरीद"),
             ("Receipt", "प्राप्ति"), ("Payment", "भुगतान"), ("Journal", "जर्नल"), ("Contra", "कॉन्ट्रा"),
-            ("Delivery Note", "डिलीवरी नोट"), ("Receipt Note", "माल प्राप्ति"), ("Tax Invoice", "कर बीजक"), ("Invoice", "बीजक")]
+            ("Delivery Note", "डिलीवरी नोट"), ("Receipt Note", "माल प्राप्ति"), ("Tax Invoice", "कर बीजक"), ("Bill of Supply", "आपूर्ति बिल"), ("Invoice", "बीजक")]
 
 
 def hi_vtype(v):
@@ -1547,7 +1559,7 @@ def thermal_pdf(d, fmt="80"):
     m = 8 if fmt == "80" else 5
     fs = 7.5 if fmt == "80" else 6.6
     tax_lines = [l for l in d["lines"] if l["kind"] == "tax"]
-    title = (_print_opts(d).get("headers") or {}).get(base) or V.get("title") or \
+    title = _sales_title(d, tax_lines) or (_print_opts(d).get("headers") or {}).get(base) or V.get("title") or \
         {"Credit Note": "Credit Note", "Sales Order": "Sales Order", "Delivery Note": "Delivery Note"}.get(base, "Tax Invoice" if tax_lines else "Bill")
     P = d.get("party") or {}
     X = V.get("extra") or {}

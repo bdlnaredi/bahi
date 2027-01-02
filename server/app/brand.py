@@ -44,7 +44,7 @@ LEDGER = {"narration": True, "opening": True, "closing": True, "vno": True, "vty
 OUTST = {"date": True, "ref": True, "due": True, "overdue": True}
 OUT_MODES = ("overdue", "age", "left")        # days past the due date / days since the bill date / days left till due
 HEAD_KEYS = ("Sales", "Sales Order", "Purchase", "Credit Note", "Receipt", "Purchase Order", "Payment", "Journal",
-             "Debit Note", "Quotation", "Contra", "Delivery Note", "Receipt Note")
+             "Debit Note", "Quotation", "Contra", "Delivery Note", "Receipt Note", "Bill of Supply")
 TEMPLATES = ("a4", "80", "58")
 # bank details on invoices and quotations: "auto" (the Tally bank ledger with the biggest balance that has an account
 # number), "ledger" (one bank ledger picked here), "manual" (typed in here) or "off"
@@ -70,7 +70,8 @@ def opts(company):
                             "mode": out.get("mode") if out.get("mode") in OUT_MODES else "overdue"},
             "headers": {k: str(heads[k]) for k in HEAD_KEYS if str(heads.get(k) or "").strip()},
             "template": o.get("template") if o.get("template") in TEMPLATES else "a4",
-            "bank": _bank(o.get("bank"))}
+            "bank": _bank(o.get("bank")),
+            "auto_title": o.get("auto_title", True) is not False}
 
 
 def _bank(b):
@@ -94,6 +95,8 @@ def save_opts(company, data):
         o["headers"] = {k: str(data["headers"].get(k) or "").strip()[:40] for k in HEAD_KEYS if str(data["headers"].get(k) or "").strip()}
     if data.get("template") in TEMPLATES:
         o["template"] = data["template"]
+    if "auto_title" in data:
+        o["auto_title"] = bool(data["auto_title"])
     if isinstance(data.get("bank"), dict):
         b = _bank({**(o.get("bank") or {}), **data["bank"]})
         if b["mode"] == "manual" and not b["manual"]["bank_account"]:

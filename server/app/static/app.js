@@ -3597,7 +3597,7 @@ const LEDGER_SW = [["opening", "Opening balance"], ["closing", "Closing balance"
 const OUT_SW = [["date", "Date"], ["ref", "Ref. no."], ["due", "Due on"], ["overdue", "Overdue days"]];
 const HEADS = [["Sales", "Tax Invoice"], ["Sales Order", "Sales Order"], ["Purchase", "Purchase Invoice"], ["Credit Note", "Credit Note"], ["Receipt", "Receipt Voucher"],
   ["Purchase Order", "Purchase Order"], ["Payment", "Payment Voucher"], ["Journal", "Journal Voucher"], ["Debit Note", "Debit Note"], ["Quotation", "Quotation"],
-  ["Contra", "Contra Voucher"], ["Delivery Note", "Delivery Note"], ["Receipt Note", "Receipt Note"]];
+  ["Contra", "Contra Voucher"], ["Delivery Note", "Delivery Note"], ["Receipt Note", "Receipt Note"], ["Bill of Supply", "Bill of Supply"]];
 async function pdfSetSection() {
   const el = $("#pdsec"); if (!el) return;
   if (!S.cid) { el.innerHTML = '<div class="block-title">PDF settings</div><div class="info">Available after the first sync from Tally.</div>'; return; }
@@ -3618,13 +3618,14 @@ async function pdfSetSection() {
         `<label><input type="radio" name="pdmode" value="${k}" ${O.mode === k ? "checked" : ""}> ${t}</label>`).join("")}</div>
       <p class="hint" style="margin:6px 0 0">The pending-bills PDF from Receivables and Payables.</p></div>
     <div class="brbox"><div class="brh"><b>PDF header</b></div><p class="hint" style="margin:4px 0 8px">The title printed at the top of each kind of voucher. Leave empty for the usual title.</p>
+      <label class="pdsw" style="margin-bottom:6px"><span><b>Tax Invoice or Bill of Supply, by itself</b><br><span class="hint" style="margin:0">A sales bill that charges GST is titled <b>Tax Invoice</b> (or your Sales title below); one that charges no GST (exempt or nil-rated goods, or a composition dealer) is titled <b>Bill of Supply</b>.</span></span><span class="switch"><input type="checkbox" id="pdauto" ${o.auto_title !== false ? "checked" : ""}><span></span></span></label>
       <div class="pdheads">${HEADS.map(([k, def]) => `<label>${k}<input data-head="${h(k)}" maxlength="40" value="${h(H[k] || "")}" placeholder="${h(def)}"></label>`).join("")}</div></div>
     <div class="actions" style="padding:0 14px 14px"><button class="btn primary" id="pdsave">Save</button><a class="btn" href="${cpath("outstanding_pdf", { kind: "receivable" })}" target="_blank" rel="noopener">Try outstanding PDF</a></div>`;
   let tpl = o.template || "a4";
   el.querySelectorAll("[data-tpl]").forEach((b) => b.onclick = () => { tpl = b.dataset.tpl; el.querySelectorAll("[data-tpl]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); }); });
   $("#pdsave").onclick = async () => {
     const pick = (g) => Object.fromEntries([...el.querySelectorAll(`input[data-g="${g}"]`)].map((i) => [i.dataset.k, i.checked]));
-    const body = { template: tpl, ledger: pick("ledger"), outstanding: { ...pick("outstanding"), mode: (el.querySelector("input[name=pdmode]:checked") || {}).value || "overdue" },
+    const body = { template: tpl, auto_title: $("#pdauto").checked, ledger: pick("ledger"), outstanding: { ...pick("outstanding"), mode: (el.querySelector("input[name=pdmode]:checked") || {}).value || "overdue" },
       headers: Object.fromEntries([...el.querySelectorAll("[data-head]")].map((i) => [i.dataset.head, i.value.trim()])) };
     try { await api(`/api/brand/opts?cid=${S.cid}`, { method: "POST", body: JSON.stringify(body) }); toast("Saved. New PDFs follow it."); }
     catch (e) { toast(e.message); }
